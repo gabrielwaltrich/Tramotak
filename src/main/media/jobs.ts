@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import type { MediaJob, MediaJobKind } from '@shared/media'
 import type { Database } from '../db/database'
 import { lessonOriginalPath } from '../db/lessons'
+import { remoteFileOfLesson } from '../db/remote'
+import { localLessonPath } from '../drive/files'
 import { getConversion, saveTranscript, setConversion, usedConversions } from '../db/media'
 import { getSettings } from '../db/settings'
 import { conversionArgs, probe, runFfmpeg } from './ffmpeg'
@@ -174,6 +176,7 @@ export class MediaQueue {
 
   /** Converte para uma cópia na pasta do app; os arquivos do curso nunca são alterados. */
   private async convert(lessonId: number, onProgress: (p: number) => void, signal: AbortSignal) {
+    if (remoteFileOfLesson(this.deps.db, lessonId)) throw new Error('Converter vídeos do Google Drive ainda não é possível. Baixe o curso para o computador para converter.')
     const input = lessonOriginalPath(this.deps.db, lessonId)
     const info = await probe(input)
     if (info.compatibility.playable) throw new Error('Este vídeo já é compatível com o player')
@@ -197,7 +200,7 @@ export class MediaQueue {
     const setup = this.transcriberConfig()
     // A cópia convertida, se houver, é mais leve de ler; o áudio é o mesmo.
     const conversion = getConversion(this.deps.db, lessonId)
-    const input = conversion ? join(this.deps.convertedDir, conversion.file) : lessonOriginalPath(this.deps.db, lessonId)
+    const input = conversion ? join(this.deps.convertedDir, conversion.file) : ((await localLessonPath(this.deps.db, lessonId)) ?? lessonOriginalPath(this.deps.db, lessonId))
     const info = await probe(input)
     if (!info.audioCodec) throw new Error('Este vídeo não tem áudio para transcrever')
     if (setup.provider === 'builtin') {

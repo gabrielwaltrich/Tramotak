@@ -1,7 +1,8 @@
 import { useNavigate } from 'react-router'
-import { MoreVertical, Pencil, RefreshCw, Trash2, FolderInput } from 'lucide-react'
+import { MoreVertical, Pencil, RefreshCw, Trash2, FolderInput, ImagePlus, ImageOff } from 'lucide-react'
 import type { CourseSummary } from '@shared/course'
 import { formatDuration, percent, plural } from '@shared/format'
+import { mediaUrl } from '@shared/media'
 import { Menu } from './Menu'
 
 /** Cor estável por curso, para a capa gerada. */
@@ -20,13 +21,16 @@ function initials(title: string): string {
     .join('')
 }
 
-export function CourseCard({ course, onEdit, onRevalidate, onRelocate, onDelete, revalidating = false }: {
+export function CourseCard({ course, onEdit, onRevalidate, onRelocate, onDelete, onPickCover, onRemoveCover, revalidating = false }: {
   course: CourseSummary
   onEdit?: () => void
   onRevalidate?: () => void
   /** Apontar para outra pasta (curso movido ou restaurado em outro computador). */
   onRelocate?: () => void
   onDelete?: () => void
+  /** Escolher uma imagem de capa / voltar para a capa gerada. */
+  onPickCover?: () => void
+  onRemoveCover?: () => void
   revalidating?: boolean
 }) {
   const navigate = useNavigate()
@@ -45,12 +49,16 @@ export function CourseCard({ course, onEdit, onRevalidate, onRelocate, onDelete,
     <article className="group flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition hover:border-accent/50">
       {/* A capa só repete o botão do título logo abaixo: fora do teclado e dos leitores de tela para não ter dois "Abrir". */}
       <button type="button" onClick={open} className="text-left" tabIndex={-1} aria-hidden="true">
-        <div
-          className="grid aspect-video place-items-center text-3xl font-semibold text-white/90"
-          style={{ background: `linear-gradient(135deg, hsl(${h} 55% 38%), hsl(${(h + 40) % 360} 60% 22%))` }}
-        >
-          {initials(course.title)}
-        </div>
+        {course.coverVersion !== null ? (
+          <img src={mediaUrl.cover(course.id, course.coverVersion)} alt="" className="aspect-video w-full object-cover" loading="lazy" />
+        ) : (
+          <div
+            className="grid aspect-video place-items-center text-3xl font-semibold text-white/90"
+            style={{ background: `linear-gradient(135deg, hsl(${h} 55% 38%), hsl(${(h + 40) % 360} 60% 22%))` }}
+          >
+            {initials(course.title)}
+          </div>
+        )}
       </button>
 
       <div className="flex flex-1 flex-col gap-3 p-4">
@@ -61,12 +69,18 @@ export function CourseCard({ course, onEdit, onRevalidate, onRelocate, onDelete,
             </h3>
             <p className="mt-0.5 text-xs text-muted">{meta}</p>
           </button>
-          {(onEdit || onRevalidate || onDelete) && (
+          {(onEdit || onRevalidate || onDelete || onPickCover) && (
             <Menu
               label={`Ações de ${course.title}`}
               trigger={<MoreVertical size={16} />}
               items={[
                 ...(onEdit ? [{ label: 'Editar', icon: <Pencil size={14} />, onSelect: onEdit }] : []),
+                ...(onPickCover
+                  ? [{ label: course.coverVersion !== null ? 'Trocar capa…' : 'Escolher capa…', icon: <ImagePlus size={14} />, onSelect: onPickCover }]
+                  : []),
+                ...(onRemoveCover && course.coverVersion !== null
+                  ? [{ label: 'Remover capa', icon: <ImageOff size={14} />, onSelect: onRemoveCover }]
+                  : []),
                 ...(onRevalidate
                   ? [{ label: 'Revalidar pasta', icon: <RefreshCw size={14} />, onSelect: onRevalidate, disabled: revalidating }]
                   : []),

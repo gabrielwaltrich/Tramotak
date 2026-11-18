@@ -1,7 +1,8 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { CloudOff, FileText, Flame, FolderPlus, Layers, Play } from 'lucide-react'
-import type { DashboardData } from '@shared/course'
+import type { CourseSummary, DashboardData } from '@shared/course'
 import { formatClock, percent, plural } from '@shared/format'
 import { formatLongDate, greeting } from '@shared/greeting'
 import { queryKeys } from '../lib/api'
@@ -12,6 +13,9 @@ import { CourseCard } from '../components/CourseCard'
 import { GoalCard } from '../components/GoalCard'
 import { TodayTasks } from '../components/planner/TodayTasks'
 import { FirstSteps } from '../components/onboarding/FirstSteps'
+import { EditCourseDialog } from '../components/EditCourseDialog'
+import { DeleteCourseDialog } from '../components/DeleteCourseDialog'
+import { useCourseCover } from '../lib/courseCover'
 
 function StreakChip({ streak }: { streak: DashboardData['streak'] }) {
   const { current, todayDone, best } = streak
@@ -84,6 +88,9 @@ export function HomePage() {
   const courses = useQuery({ queryKey: queryKeys.courses, queryFn: () => window.api.courses.list() })
   const list = courses.data ?? []
   const d = dashboard.data
+  const cover = useCourseCover()
+  const [editing, setEditing] = useState<CourseSummary | null>(null)
+  const [deleting, setDeleting] = useState<CourseSummary | null>(null)
 
   return (
     <div className="mx-auto max-w-5xl p-8">
@@ -160,11 +167,20 @@ export function HomePage() {
           </div>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-4">
             {list.slice(0, 4).map((c) => (
-              <CourseCard key={c.id} course={c} />
+              <CourseCard
+                key={c.id}
+                course={c}
+                onEdit={() => setEditing(c)}
+                onPickCover={() => cover.pick(c)}
+                onRemoveCover={() => cover.clear(c)}
+                onDelete={() => setDeleting(c)}
+              />
             ))}
           </div>
         </section>
       )}
+      <EditCourseDialog course={editing} onClose={() => setEditing(null)} />
+      <DeleteCourseDialog course={deleting} onClose={() => setDeleting(null)} />
     </div>
   )
 }

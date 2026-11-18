@@ -6,6 +6,7 @@ import { downloadModel, installedModels, modelInfo, modelPath, whisperBinary } f
 import { IPC } from '@shared/ipc'
 import type { Database } from '../db/database'
 import { lessonFilePath } from '../db/lessons'
+import { remoteFileOfLesson } from '../db/remote'
 import { courseVideoLessons, deleteTranscript, getConversion, getTranscript, setConversion } from '../db/media'
 import { ffmpegPath, probe } from '../media/ffmpeg'
 import { conversionStorage, MediaQueue } from '../media/jobs'
@@ -95,6 +96,8 @@ export function registerMediaIpc(db: Database, convertedDir: string): MediaQueue
   /** Compatibilidade do arquivo original da aula (o que precisaria para tocar). */
   ipcMain.handle(IPC.mediaProbe, async (_e, lessonId: number): Promise<Compatibility & { converted: boolean }> => {
     const id = assertId(lessonId)
+    // Vídeo no Drive: não dá para inspecionar sem baixar; deixa o player tentar e conta com o erro dele.
+    if (remoteFileOfLesson(db, id)) return { playable: true, reason: '', plan: 'none', converted: false } as Compatibility & { converted: boolean }
     const info = await probe(lessonFilePath(db, id))
     return { ...info.compatibility, converted: getConversion(db, id) !== null }
   })
@@ -105,7 +108,7 @@ export function registerMediaIpc(db: Database, convertedDir: string): MediaQueue
     let checked = 0
     for (const lesson of courseVideoLessons(db, assertId(courseId))) {
       checked++
-      if (lesson.convertedFile) continue
+      if (lesson.convertedFile || remoteFileOfLesson(db, lesson.id)) continue
       try {
         const info = await probe(lessonFilePath(db, lesson.id))
         if (!info.compatibility.playable) out.push({ lessonId: lesson.id, title: lesson.title, reason: info.compatibility.reason, plan: info.compatibility.plan })

@@ -18,6 +18,8 @@ import { registerMediaIpc } from './ipc/media'
 import { registerAiIpc } from './ipc/ai'
 import { registerPdfIpc } from './ipc/pdf'
 import { registerBackupIpc } from './ipc/backup'
+import { createDriveRuntime, registerDriveIpc, type DriveRuntime } from './ipc/drive'
+import { setDriveCacheDir } from './drive/cache'
 import { registerOnboardingIpc } from './ipc/onboarding'
 import { registerDiagnosticsIpc } from './ipc/diagnostics'
 import { ErrorLog, logFile } from './diagnostics'
@@ -45,6 +47,7 @@ let mainWindow: BrowserWindow | undefined
 let pip: PipHost | undefined
 let pomodoro: Pomodoro | undefined
 let folderBackup: FolderBackup | undefined
+let drive: DriveRuntime | undefined
 /** O backup na pasta ao fechar já rodou (o segundo `before-quit` segue direto). */
 let quitBackupDone = false
 let installingUpdate = false
@@ -214,6 +217,19 @@ app.whenReady().then(() => {
   registerAiIpc(db)
   registerPdfIpc(db)
   folderBackup = new FolderBackup({ db, tmpDir: join(userData, 'backup-tmp') })
+  setDriveCacheDir(join(userData, 'drive-cache'))
+  drive = createDriveRuntime(db, join(userData, 'backup-tmp'))
+  const canRelaunch = !process.env.APPIMAGE && !process.env.PORTABLE_EXECUTABLE_FILE
+  registerDriveIpc(drive, {
+    userData,
+    canRelaunch,
+    restart: (relaunch) => {
+      db?.close()
+      db = undefined
+      if (relaunch) app.relaunch()
+      app.exit(0)
+    }
+  })
   registerBackupIpc({
     db,
     folder: folderBackup,
@@ -262,10 +278,12 @@ app.whenReady().then(() => {
   // Ao sair, encerra o trabalho em segundo plano (FFmpeg, whisper) para nenhum processo filho segurar o app.
   app.on('before-quit', (event) => {
     // Backup na pasta escolhida ao fechar, se algo mudou: a saída espera até 20 s e depois fecha de qualquer jeito.
-    if (!quitBackupDone && !installingUpdate && db && folderBackup?.status().path && folderBackup.changed()) {
+    const pendingFolder = Boolean(folderBackup?.status().path && folderBackup.changed())
+    const pendingDrive = Boolean(drive?.backup.status().enabled && drive.auth.status().connected && drive.backup.changed())
+    if (!quitBackupDone && !installingUpdate && db && (pendingFolder || pendingDrive)) {
       quitBackupDone = true
       event.preventDefault()
-      void withTimeout(folderBackup.run(), 20_000, 'tempo esgotado')
+      void withTimeout(Promise.all([pendingFolder ? folderBackup!.run() : null, pendingDrive ? drive!.backup.run() : null]), 20_000, 'tempo esgotado')
         .catch((error) => console.error('Backup na pasta ao fechar falhou:', error))
         .finally(() => app.quit())
       return
@@ -354,6 +372,7 @@ function scheduleAutoBackup(backupsDir: string): void {
     if (!db) return
     // A pasta escolhida vale por si: escolher uma já é pedir os backups nela.
     if (folderBackup?.due()) void folderBackup.run()
+    if (drive?.backup.due()) void drive.backup.run()
     if (!getSettings(db).autoBackup) return
     try {
       const last = getInternal(db, 'lastAutoBackupAt')

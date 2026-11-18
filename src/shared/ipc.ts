@@ -13,6 +13,7 @@ import type { Compatibility, MediaJob, MediaJobKind, Transcript, WhisperModelId 
 import type { TitleRules } from './titleRules'
 import type { UpdateInfo } from './updates'
 import type { OnboardingView, SampleInfo } from './onboarding'
+import type { DriveBackupEntry, DriveBackupStatus, DriveFolderEntry, DriveRoot, DriveStatus } from './drive'
 import type { BackupInfo, BackupListing, BackupPlace, FolderBackupStatus, ExportCatalog, ExportSelection, ImportRequest as PackageImportRequest, PackageImportResult, PackagePreview } from './backup'
 import type { AiGenerateRequest, AiGenerateResponse, AiLink, AiModelInfo, AiModels, AiProvider, AiSource, AiSourceRef, ChatMaterialInfo, ChatMessage, ChatSendRequest, CourseChatMaterial, CourseChatSendRequest } from './ai'
 import type {
@@ -230,6 +231,8 @@ export const IPC = {
   aiOllamaPullCancel: 'ai:ollamaPullCancel',
   aiOllamaPullProgress: 'ai:ollamaPullProgress',
   coursesRelocate: 'courses:relocate',
+  coursesPickCover: 'courses:pickCover',
+  coursesRemoveCover: 'courses:removeCover',
   backupCreate: 'backup:create',
   backupList: 'backup:list',
   backupOpenFolder: 'backup:openFolder',
@@ -250,6 +253,18 @@ export const IPC = {
   onboardingRemoveSample: 'onboarding:removeSample',
   backupClearFolder: 'backup:clearFolder',
   backupFolderNow: 'backup:folderNow',
+  driveStatus: 'drive:status',
+  driveSetCredentials: 'drive:setCredentials',
+  driveConnect: 'drive:connect',
+  driveDisconnect: 'drive:disconnect',
+  driveFolders: 'drive:folders',
+  driveBackupStatus: 'drive:backupStatus',
+  driveBackupSetEnabled: 'drive:backupSetEnabled',
+  driveBackupNow: 'drive:backupNow',
+  driveBackupList: 'drive:backupList',
+  driveBackupInspect: 'drive:backupInspect',
+  driveBackupRestore: 'drive:backupRestore',
+  driveClearCache: 'drive:clearCache',
   packageCatalog: 'package:catalog',
   packageExport: 'package:export',
   packageOpen: 'package:open',
@@ -599,6 +614,24 @@ export interface TramotakApi {
     /** Grava um backup na pasta escolhida agora. */
     folderNow(): Promise<FolderBackupStatus>
   }
+  drive: {
+    status(): Promise<DriveStatus>
+    /** Guarda o Client ID e o segredo do projeto do Google Cloud (cifrados no cofre do sistema). */
+    setCredentials(clientId: string, clientSecret: string): Promise<DriveStatus>
+    /** Abre o navegador para autorizar e espera a volta. */
+    connect(): Promise<DriveStatus>
+    disconnect(): Promise<DriveStatus>
+    /** Subpastas de uma pasta do Drive (`null` = a raiz de "Meu Drive" ou de "Compartilhados comigo"). */
+    folders(parent: string | null, root: DriveRoot): Promise<DriveFolderEntry[]>
+    backupStatus(): Promise<DriveBackupStatus>
+    backupSetEnabled(enabled: boolean): Promise<DriveBackupStatus>
+    backupNow(): Promise<DriveBackupStatus>
+    backupList(): Promise<DriveBackupEntry[]>
+    backupInspect(id: string): Promise<BackupInfo>
+    backupRestore(id: string): Promise<{ relaunch: boolean }>
+    /** Apaga as cópias locais de arquivos do Drive (voltam a ser baixadas quando precisar). */
+    clearCache(): Promise<void>
+  }
   diagnostics: {
     /** Texto do diagnóstico já sem dados pessoais (o mesmo que vai ser copiado ou salvo). */
     get(): Promise<string>
@@ -681,6 +714,9 @@ export interface TramotakApi {
     onDurations(callback: (update: { courseId: number; filled: number; remaining: number; done: boolean }) => void): () => void
     /** Aponta o curso para outra pasta (ex.: depois de restaurar em outro computador). `null` se cancelar. */
     relocate(id: number): Promise<(RevalidateResult & { kept: number }) | null>
+    /** Escolhe uma imagem para a capa do curso (reduzida e guardada no banco). `false` se cancelar. */
+    pickCover(id: number): Promise<boolean>
+    removeCover(id: number): Promise<void>
   }
   lessons: {
     get(id: number): Promise<LessonView>

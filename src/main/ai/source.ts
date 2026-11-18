@@ -6,6 +6,7 @@ import { transcriptText } from '@shared/media'
 import { formatClock } from '@shared/format'
 import type { Database } from '../db/database'
 import { assetFilePath, lessonOriginalPath } from '../db/lessons'
+import { localAssetPath, localLessonPath } from '../drive/files'
 import { listNotes } from '../db/notes'
 import { getTranscript } from '../db/media'
 import { getPage } from '../db/notebooks'
@@ -68,7 +69,7 @@ async function lessonRow(db: Database, lessonId: number) {
 async function subtitleSegments(db: Database, lessonId: number): Promise<{ start: number; text: string }[]> {
   const subtitles = db.prepare("SELECT id FROM lesson_assets WHERE lesson_id = ? AND kind = 'subtitle' ORDER BY lang IS NULL, id").all(lessonId) as { id: number }[]
   for (const s of subtitles) {
-    const raw = await readText(assetFilePath(db, s.id)).catch(() => null)
+    const raw = await readText((await localAssetPath(db, s.id)) ?? assetFilePath(db, s.id)).catch(() => null)
     const segments = raw ? subtitleToSegments(raw) : []
     if (segments.length) return segments
   }
@@ -88,11 +89,11 @@ async function lessonSource(db: Database, lessonId: number): Promise<AiSource> {
   const sections: AiSourceSection[] = []
 
   if (lesson.kind === 'text') {
-    const text = await readText(lessonOriginalPath(db, lessonId)).catch(() => null)
+    const text = await readText((await localLessonPath(db, lessonId)) ?? lessonOriginalPath(db, lessonId)).catch(() => null)
     if (text?.trim()) sections.push({ kind: 'lesson-text', label: 'Texto da aula', text, defaultOn: true })
   }
   if (lesson.kind === 'document' && isPdfPath(lesson.relPath)) {
-    const pages = await pdfPagesText(lessonOriginalPath(db, lessonId)).catch(() => [])
+    const pages = await pdfPagesText((await localLessonPath(db, lessonId)) ?? lessonOriginalPath(db, lessonId)).catch(() => [])
     const text = pdfPlainText(pages)
     if (text.trim()) sections.push({ kind: 'lesson-text', label: 'Texto do PDF', text, defaultOn: true })
   }
@@ -115,12 +116,12 @@ async function lessonSource(db: Database, lessonId: number): Promise<AiSource> {
   for (const a of attachments) {
     const ext = extname(a.relPath).toLowerCase()
     if (ext === '.pdf') {
-      const text = pdfPlainText(await pdfPagesText(assetFilePath(db, a.id)).catch(() => []))
+      const text = pdfPlainText(await pdfPagesText((await localAssetPath(db, a.id)) ?? assetFilePath(db, a.id)).catch(() => []))
       if (text.trim()) supportTexts.push(text.trim())
       continue
     }
     if (!TEXT_EXT.has(ext)) continue
-    const text = await readText(assetFilePath(db, a.id)).catch(() => null)
+    const text = await readText((await localAssetPath(db, a.id)) ?? assetFilePath(db, a.id)).catch(() => null)
     if (text?.trim()) supportTexts.push(text.trim())
   }
   if (supportTexts.length) sections.push({ kind: 'attachments', label: 'Anexos (texto e PDF)', text: supportTexts.join('\n\n'), defaultOn: false })
@@ -146,14 +147,14 @@ export async function chatMaterial(db: Database, lessonId: number, includeNotes:
   let kind: ChatMaterialInfo['kind'] = null
 
   if (lesson.kind === 'text') {
-    const text = await readText(lessonOriginalPath(db, lessonId)).catch(() => null)
+    const text = await readText((await localLessonPath(db, lessonId)) ?? lessonOriginalPath(db, lessonId)).catch(() => null)
     if (text?.trim()) {
       parts.push(`## Conteúdo escrito\n${text.trim()}`)
       kind = 'text'
     }
   }
   if (lesson.kind === 'document' && isPdfPath(lesson.relPath)) {
-    const text = pdfTextWithPages(await pdfPagesText(lessonOriginalPath(db, lessonId)).catch(() => []))
+    const text = pdfTextWithPages(await pdfPagesText((await localLessonPath(db, lessonId)) ?? lessonOriginalPath(db, lessonId)).catch(() => []))
     if (text) {
       parts.push(`## Conteúdo do PDF (com o número de cada página)\n${text}`)
       kind = 'pdf'

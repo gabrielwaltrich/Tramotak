@@ -4,6 +4,7 @@ import { isPdfPath } from '@shared/pdf'
 import { transaction, type Database } from '../db/database'
 import { getCourseDetail, orderedLessons } from '../db/courses'
 import { assetFilePath, lessonOriginalPath } from '../db/lessons'
+import { localAssetPath, localLessonPath } from '../drive/files'
 import { pdfPagesText } from '../pdf/text'
 import { readText, subtitleToSegments } from './source'
 
@@ -26,12 +27,12 @@ async function lessonMaterial(db: Database, lesson: { id: number; kind: string; 
       | { id: number }
       | undefined
     if (!subtitle) return null
-    const path = assetFilePath(db, subtitle.id)
+    const path = (await localAssetPath(db, subtitle.id).catch(() => null)) ?? assetFilePath(db, subtitle.id)
     const info = await stat(path).catch(() => null)
     if (!info) return null
     return { kind: 'subtitle', version: `s:${info.size}:${info.mtimeMs}`, load: async () => chunkSegments(subtitleToSegments((await readText(path)) ?? '')) }
   }
-  const path = lessonOriginalPath(db, lesson.id)
+  const path = (await localLessonPath(db, lesson.id).catch(() => null)) ?? lessonOriginalPath(db, lesson.id)
   const info = await stat(path).catch(() => null)
   if (!info) return null
   const version = `${info.size}:${info.mtimeMs}`

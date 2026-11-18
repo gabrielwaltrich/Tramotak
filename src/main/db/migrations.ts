@@ -455,5 +455,48 @@ export const MIGRATIONS: string[] = [
     messages_json TEXT    NOT NULL DEFAULT '[]',
     updated_at    INTEGER NOT NULL DEFAULT (unixepoch())
   );
+  `,
+  /* 16 — capa personalizada do curso: a imagem (já reduzida) fica no banco, então vai junto no backup. */ `
+  ALTER TABLE courses ADD COLUMN cover_image BLOB;
+  `,
+  /* 17 — cursos que moram no Google Drive: `courses.root_path` vira 'gdrive:<id da pasta>' e cada arquivo guarda o id
+     no Drive (com tamanho e data, para saber se o cache local ainda vale). */ `
+  CREATE TABLE remote_files (
+    course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    rel_path  TEXT    NOT NULL,
+    file_id   TEXT    NOT NULL,
+    size      INTEGER NOT NULL DEFAULT 0,
+    version   TEXT    NOT NULL DEFAULT '', -- md5 ou data de modificação
+    PRIMARY KEY (course_id, rel_path)
+  );
+  `,
+  /* 18 — sincronização com outros dispositivos (docs/SYNC.md): operações ainda não enviadas, exclusões lembradas,
+     posição já lida do log de cada outro dispositivo e dispositivos vistos. */ `
+  CREATE TABLE sync_log (
+    seq  INTEGER PRIMARY KEY AUTOINCREMENT,
+    e    TEXT NOT NULL,           -- entidade (note, card, review…)
+    k    TEXT NOT NULL,           -- sync_id da linha
+    op   TEXT NOT NULL CHECK (op IN ('put', 'del')),
+    hlc  TEXT NOT NULL,
+    d    TEXT                     -- JSON da linha (put)
+  );
+  CREATE TABLE sync_tombstones (
+    e   TEXT NOT NULL,
+    k   TEXT NOT NULL,
+    hlc TEXT NOT NULL,
+    PRIMARY KEY (e, k)
+  );
+  CREATE TABLE sync_cursors (
+    device_id TEXT NOT NULL,
+    file      TEXT NOT NULL,
+    position  INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (device_id, file)
+  );
+  CREATE TABLE sync_devices (
+    device_id  TEXT PRIMARY KEY,
+    nickname   TEXT NOT NULL DEFAULT '',
+    protocol   INTEGER NOT NULL DEFAULT 1,
+    last_seen  INTEGER
+  );
   `
 ]

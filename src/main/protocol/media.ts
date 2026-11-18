@@ -6,7 +6,10 @@ import { protocol } from 'electron'
 import { MEDIA_SCHEME, parseMediaUrl, parsePdfjsUrl } from '@shared/media'
 import type { Database } from '../db/database'
 import { assetFilePath, lessonFilePath } from '../db/lessons'
+import { getCourseCover } from '../db/courses'
 import { getTranscript } from '../db/media'
+import { remoteFileOfAsset, remoteFileOfLesson } from '../db/remote'
+import { ensureLocal, streamRemote } from '../drive/files'
 import { segmentsToVtt } from '@shared/media'
 import { srtToVtt } from '../scanner/subtitles'
 import { contentTypeFor, parseRange } from './range'
@@ -69,6 +72,18 @@ export function handleMediaProtocol(db: Database, convertedDir: string): void {
         const transcript = getTranscript(db, target.id)
         if (!transcript) return text(404, 'Sem transcrição')
         return new Response(segmentsToVtt(transcript.segments), { headers: { 'Content-Type': 'text/vtt; charset=utf-8', ...CORS } })
+      }
+      if (target.type === 'cover') {
+        const cover = getCourseCover(db, target.id)
+        if (!cover) return text(404, 'Sem capa')
+        return new Response(cover, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=31536000', ...CORS } })
+      }
+      const remote = target.type === 'lesson' ? remoteFileOfLesson(db, target.id) : target.type === 'asset' ? remoteFileOfAsset(db, target.id) : null
+      if (remote) {
+        const kind = target.type === 'lesson' ? (db.prepare('SELECT kind FROM lessons WHERE id = ?').get(target.id) as { kind: string } | undefined)?.kind : 'asset'
+        // Vídeo: toca direto do Drive. O resto (PDF, legenda, texto) é pequeno: baixa uma vez e serve do cache.
+        if (kind === 'video') return await streamRemote(remote, request.headers.get('range'))
+        return await serveFile(await ensureLocal(remote), request.headers.get('range'))
       }
       const path = target.type === 'lesson' ? lessonFilePath(db, target.id, convertedDir) : assetFilePath(db, target.id)
       return await serveFile(path, request.headers.get('range'))

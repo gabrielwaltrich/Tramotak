@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ChevronRight, FileText, FolderOpen, Loader2, PlayCircle, File } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Cloud, FileText, FolderOpen, Loader2, PlayCircle, File } from 'lucide-react'
 import type { Numbering, ScannedLesson, ScannedModule, ScanWarning, Structure } from '@shared/course'
 import { formatBytes, plural } from '@shared/format'
 import { errorMessage, queryKeys } from '../lib/api'
+import { DRIVE_ROOT_PREFIX } from '@shared/drive'
 import { Modal } from './Modal'
+import { DriveFolderPicker } from './drive/DriveFolderPicker'
 import { Button } from './Button'
 import { Label, Segmented, TextInput } from './Field'
 import { useToast } from './Toast'
@@ -120,6 +122,8 @@ export function ImportDialog({ open, onClose, onImported }: {
   const [titleEdited, setTitleEdited] = useState(false)
   const [structure, setStructure] = useState<Structure>('auto')
   const [numbering, setNumbering] = useState<Numbering>('dot')
+  const [driveName, setDriveName] = useState<string | null>(null)
+  const [picking, setPicking] = useState(false)
   const queryClient = useQueryClient()
   const toast = useToast()
 
@@ -150,6 +154,7 @@ export function ImportDialog({ open, onClose, onImported }: {
     setTitleEdited(false)
     setStructure('auto')
     setNumbering('dot')
+    setDriveName(null)
   }
 
   const close = () => {
@@ -162,8 +167,18 @@ export function ImportDialog({ open, onClose, onImported }: {
     const chosen = await window.api.dialog.pickFolder()
     if (chosen) {
       setPath(chosen)
+      setDriveName(null)
       setTitleEdited(false)
     }
+  }
+
+  const openDrive = async () => {
+    const status = await window.api.drive.status()
+    if (!status.connected) {
+      toast('Conecte ao Google Drive primeiro em Configurações → Google Drive', 'error')
+      return
+    }
+    setPicking(true)
   }
 
   const scan = preview.data?.scan
@@ -194,12 +209,15 @@ export function ImportDialog({ open, onClose, onImported }: {
           <Label>Pasta</Label>
           <div className="flex gap-2">
             <div className="flex h-9 min-w-0 flex-1 items-center rounded-md border border-border bg-bg px-3 text-sm">
-              <span className={`truncate ${path ? 'select-text' : 'text-muted'}`} title={path ?? undefined}>
-                {path ?? 'Nenhuma pasta escolhida'}
+              <span className={`truncate ${path ? 'select-text' : 'text-muted'}`} title={driveName ? undefined : (path ?? undefined)}>
+                {driveName ? `Google Drive · ${driveName}` : (path ?? 'Nenhuma pasta escolhida')}
               </span>
             </div>
             <Button variant="ghost" onClick={pick} data-autofocus>
               <FolderOpen size={16} /> Escolher pasta
+            </Button>
+            <Button variant="ghost" onClick={openDrive}>
+              <Cloud size={16} /> Do Google Drive
             </Button>
           </div>
         </div>
@@ -279,6 +297,16 @@ export function ImportDialog({ open, onClose, onImported }: {
           </>
         )}
       </div>
+      <DriveFolderPicker
+        open={picking}
+        onClose={() => setPicking(false)}
+        onPick={(id, name) => {
+          setPath(`${DRIVE_ROOT_PREFIX}${id}`)
+          setDriveName(name)
+          setTitleEdited(false)
+          setPicking(false)
+        }}
+      />
     </Modal>
   )
 }

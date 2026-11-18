@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BookOpen, Loader2, Plus, Search, SearchX } from 'lucide-react'
 import type { CourseSort, CourseSummary } from '@shared/course'
 import { percent, plural } from '@shared/format'
@@ -13,7 +13,8 @@ import { TextInput } from '../components/Field'
 import { CourseCard } from '../components/CourseCard'
 import { ImportDialog } from '../components/ImportDialog'
 import { EditCourseDialog } from '../components/EditCourseDialog'
-import { ConfirmDialog } from '../components/ConfirmDialog'
+import { DeleteCourseDialog } from '../components/DeleteCourseDialog'
+import { useCourseCover } from '../lib/courseCover'
 import { useToast } from '../components/Toast'
 
 const SORTS: { value: CourseSort; label: string }[] = [
@@ -65,15 +66,7 @@ export function CoursesPage() {
     [courses.data, query, sort]
   )
 
-  const remove = useMutation({
-    mutationFn: (id: number) => window.api.courses.delete(id),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.courses })
-      toast(`“${deleting?.title}” excluído`)
-      setDeleting(null)
-    },
-    onError: (error) => toast(errorMessage(error), 'error')
-  })
+  const cover = useCourseCover()
 
   // Vários cartões podem revalidar ao mesmo tempo.
   const revalidate = async (course: CourseSummary) => {
@@ -178,6 +171,8 @@ export function CoursesPage() {
                   onRevalidate={() => revalidate(course)}
                   onRelocate={() => relocate(course)}
                   onDelete={() => setDeleting(course)}
+                  onPickCover={() => cover.pick(course)}
+                  onRemoveCover={() => cover.clear(course)}
                 />
               ))}
             </div>
@@ -190,20 +185,7 @@ export function CoursesPage() {
         navigate(`/courses/${id}`)
       }} />
       <EditCourseDialog course={editing} onClose={() => setEditing(null)} />
-      <ConfirmDialog
-        open={deleting !== null}
-        title="Excluir curso"
-        confirmLabel="Excluir"
-        busy={remove.isPending}
-        onClose={() => setDeleting(null)}
-        onConfirm={() => deleting && remove.mutate(deleting.id)}
-      >
-        <p>
-          Excluir <strong className="text-text">“{deleting?.title}”</strong> da biblioteca? O progresso e as anotações
-          deste curso serão apagados.
-        </p>
-        <p className="mt-2">Os arquivos no seu computador não são tocados.</p>
-      </ConfirmDialog>
+      <DeleteCourseDialog course={deleting} onClose={() => setDeleting(null)} />
     </div>
   )
 }

@@ -15,6 +15,7 @@ import {
 } from '@shared/pip'
 import type { AppSettings } from '@shared/ipc'
 import type { Database } from '../db/database'
+import { remoteFileOfLesson } from '../db/remote'
 import { assetFilePath, getLessonView, lessonFilePath, saveProgress, setCompleted } from '../db/lessons'
 import { getTranscript } from '../db/media'
 import { getInternal, getSettings, setInternal, updateSettings } from '../db/settings'
@@ -91,6 +92,7 @@ export class PipHost {
   open(request: PipOpenRequest): PipStatus {
     const lesson = getLessonView(this.deps.db, request.lessonId)
     if (lesson.kind !== 'video') throw new Error('Só aulas em vídeo abrem na janela flutuante')
+    if (remoteFileOfLesson(this.deps.db, lesson.id)) throw new Error('A janela flutuante ainda não funciona com vídeos do Google Drive.')
     this.autoplayNext = request.autoplayNext
     if (!this.transport) this.start(false)
     this.load(lesson, Math.max(0, request.time), request.playing, normalizePlayback(request.playback))

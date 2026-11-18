@@ -84,6 +84,8 @@ export interface CourseSummary {
   lastOpenedAt: number | null
   /** Aula para o botão "Continuar": a última assistida ou a primeira do curso. */
   resumeLessonId: number | null
+  /** Muda quando a capa personalizada muda (para o cache de imagens); `null` = sem capa, usa a gerada. */
+  coverVersion: number | null
 }
 
 export type CourseSort = 'recent' | 'title' | 'progress'

@@ -1,7 +1,10 @@
 import { basename, isAbsolute, relative, resolve } from 'node:path'
 import type { LessonView, ProgressUpdate } from '@shared/course'
 import { mediaUrl } from '@shared/media'
+import { isDriveRoot } from '@shared/drive'
+import { remoteCachePath } from '../drive/cache'
 import { getCourseDetail, orderedLessons } from './courses'
+import { remoteFileOfAsset, remoteFileOfLesson } from './remote'
 import { transaction, type Database } from './database'
 import { recordStudyTime } from './study'
 import { syncPlanTasks } from './studyPlan'
@@ -20,6 +23,12 @@ export function lessonOriginalPath(db: Database, lessonId: number): string {
     .prepare('SELECT c.root_path AS root, l.rel_path AS rel FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.id = ?')
     .get(lessonId) as { root: string; rel: string } | undefined
   if (!row) throw new Error('Aula não encontrada')
+  if (isDriveRoot(row.root)) {
+    // Curso do Drive: a cópia local só existe depois de baixada (ver `localLessonPath`).
+    const remote = remoteFileOfLesson(db, lessonId)
+    if (!remote) throw new Error('Arquivo do Drive não encontrado. Revalide o curso.')
+    return remoteCachePath(remote.fileId, row.rel)
+  }
   return resolveInside(row.root, row.rel)
 }
 
@@ -43,6 +52,11 @@ export function assetFilePath(db: Database, assetId: number): string {
     )
     .get(assetId) as { root: string; rel: string } | undefined
   if (!row) throw new Error('Anexo não encontrado')
+  if (isDriveRoot(row.root)) {
+    const remote = remoteFileOfAsset(db, assetId)
+    if (!remote) throw new Error('Arquivo do Drive não encontrado. Revalide o curso.')
+    return remoteCachePath(remote.fileId, row.rel)
+  }
   return resolveInside(row.root, row.rel)
 }
 

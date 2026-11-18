@@ -19,10 +19,11 @@ A interface toda funciona pelo teclado: `Tab` e `Shift+Tab` navegam, `Enter` e `
 
 ## Início
 Saudação, **Continuar assistindo**, tarefas e flashcards do dia, meta diária de minutos e sequência de dias de estudo.
-Quem ainda não tem cursos vê os **Primeiros passos**.
+Quem ainda não tem cursos vê os **Primeiros passos**. Os cartões dos cursos têm o menu ⋮: **Editar**, **Escolher capa…**
+(uma imagem sua no lugar da capa colorida), **Remover capa** e **Excluir** (tira da biblioteca; os arquivos não são tocados).
 
 ## Cursos
-- **Importar curso:** escolha a pasta; o app detecta módulos, aulas, legendas e anexos e mostra uma prévia antes de
+- **Importar curso:** escolha a pasta (do computador ou **Do Google Drive**, veja `docs/GOOGLE-DRIVE.md`); o app detecta módulos, aulas, legendas e anexos e mostra uma prévia antes de
   importar. Para mudar o jeito de ler a pasta, escolha a estrutura (módulos, módulos e submódulos, ou arquivos soltos).
 - **Página do curso:** árvore de módulos e aulas com progresso, **Perguntar ao curso** (IA), **Transcrever curso**,
   **Criar plano de estudos**, regras de nomes das aulas e revalidar a pasta (acha aulas novas sem perder progresso).
@@ -85,6 +86,8 @@ diária, sem repetir o que o app já mediu.
 - **Dados e backup:** backup manual e automático, **cópia numa pasta sua** (Drive, Dropbox, pendrive: um por dia e
   um ao fechar, os 7 mais recentes) e restauração. Para levar tudo a outro computador, escolha a mesma pasta e use
   **Restaurar**.
+- **Google Drive:** conecte a sua conta para guardar o backup na nuvem e assistir a cursos que estão no Drive
+  (passo a passo em `docs/GOOGLE-DRIVE.md`).
 - **Atualizações:** procura versões novas nas Releases do GitHub (desligável).
 - **Sobre → Relatar problema:** diagnóstico sem dados pessoais para anexar ao pedido de ajuda no GitHub.
 

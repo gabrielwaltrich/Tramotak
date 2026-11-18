@@ -10,6 +10,7 @@ import { useToast } from '../components/Toast'
 import { MediaSettings } from '../components/media/MediaSettings'
 import { AiSettings } from '../components/ai/AiSettings'
 import { BackupSettings } from '../components/backup/BackupSettings'
+import { DriveSettings } from '../components/drive/DriveSettings'
 import { PackageSettings } from '../components/backup/PackageSettings'
 import { AppearanceSettings } from '../components/AppearanceSettings'
 import { UpdateSettings } from '../components/UpdateSettings'
@@ -211,6 +212,10 @@ export function SettingsPage() {
             <BackupSettings settings={settings.data} />
           </div>
         )}
+      </Section>
+
+      <Section id="drive" title="Google Drive" description="Guarde o backup dos seus dados no Drive e assista a cursos que estão lá, sem baixar tudo. Usa a sua conta e o seu projeto do Google Cloud.">
+        <DriveSettings />
       </Section>
 
       <Section title="Pacotes de estudo" description="Exporte baralhos, bancos de questões, cadernos, mapas e as anotações dos cursos para outro computador ou para outra pessoa, e importe pacotes recebidos.">

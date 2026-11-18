@@ -20,7 +20,7 @@ const MAX_DEPTH = 2
 /** Acima disso o Windows pode falhar sem suporte a caminhos longos. */
 const LONG_PATH = 240
 
-interface FileEntry {
+export interface FileEntry {
   name: string
   rel: string
   cls: FileClass
@@ -28,7 +28,7 @@ interface FileEntry {
   mtimeMs: number
 }
 
-interface DirNode {
+export interface DirNode {
   name: string
   rel: string
   dirs: DirNode[]
@@ -261,6 +261,11 @@ function collectFileWarnings(root: string, result: Pick<ScanResult, 'lessons' | 
 export async function scanCourse(root: string, options: ScanOptions): Promise<ScanResult> {
   const warnings: ScanWarning[] = []
   const tree = await readTree(root, '', '', warnings)
+  return scanTree(tree, root, options, warnings)
+}
+
+/** Monta o curso a partir de uma árvore já lida (do disco ou do Google Drive). `root` só serve ao aviso de caminho longo. */
+export function scanTree(tree: DirNode, root: string, options: ScanOptions, warnings: ScanWarning[] = []): ScanResult {
   const collapse = options.structure === 'auto'
 
   const maxDepth =

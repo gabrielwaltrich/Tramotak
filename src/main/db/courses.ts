@@ -35,6 +35,7 @@ export interface CourseRow {
   createdAt: number
   lastOpenedAt: number | null
   titleRules: string | null
+  coverVersion: number | null
 }
 
 interface LessonRow {
@@ -56,7 +57,8 @@ interface ModuleRow {
 type CourseTree = { lessons: CourseLesson[]; modules: CourseModuleNode[] }
 
 const COURSE_COLUMNS = `id, title, description, root_path AS rootPath, structure,
-  scan_structure AS scanStructure, numbering, created_at AS createdAt, last_opened_at AS lastOpenedAt, title_rules AS titleRules`
+  scan_structure AS scanStructure, numbering, created_at AS createdAt, last_opened_at AS lastOpenedAt, title_rules AS titleRules,
+  CASE WHEN cover_image IS NULL THEN NULL ELSE updated_at END AS coverVersion`
 
 function prepareWriters(db: Database) {
   const insertAsset = db.prepare('INSERT INTO lesson_assets (lesson_id, kind, rel_path, lang) VALUES (?, ?, ?, ?)')
@@ -185,7 +187,8 @@ function summarize(db: Database, row: CourseRow, tree: CourseTree): CourseSummar
     durationSec: all.reduce((sum, l) => sum + (l.durationSec ?? 0), 0),
     createdAt: row.createdAt,
     lastOpenedAt: row.lastOpenedAt,
-    resumeLessonId: lastWatched?.id ?? all[0]?.id ?? null
+    resumeLessonId: lastWatched?.id ?? all[0]?.id ?? null,
+    coverVersion: row.coverVersion
   }
 }
 
@@ -266,6 +269,17 @@ export function updateCourse(db: Database, courseId: number, patch: { title: str
     .prepare('UPDATE courses SET title = ?, description = ?, updated_at = unixepoch() WHERE id = ?')
     .run(title, patch.description.trim(), courseId)
   if (!changes) throw new Error('Curso não encontrado')
+}
+
+/** Capa personalizada (JPEG/PNG já reduzido); `null` volta para a capa gerada. */
+export function setCourseCover(db: Database, courseId: number, image: Uint8Array | null): void {
+  const { changes } = db.prepare('UPDATE courses SET cover_image = ?, updated_at = unixepoch() WHERE id = ?').run(image, courseId)
+  if (!changes) throw new Error('Curso não encontrado')
+}
+
+export function getCourseCover(db: Database, courseId: number): Uint8Array | null {
+  const row = db.prepare('SELECT cover_image AS image FROM courses WHERE id = ?').get(courseId) as { image: Uint8Array | null } | undefined
+  return row?.image ?? null
 }
 
 export function deleteCourse(db: Database, courseId: number): void {

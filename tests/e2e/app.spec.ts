@@ -1302,6 +1302,54 @@ test('relatar problema: erros registrados, diagnóstico sem dados pessoais, copi
   }
 })
 
+test('Início: capa personalizada no curso e exclusão pelo menu', async () => {
+  const { app, page } = await launch()
+  let firstClosed = false
+  try {
+    await page.getByRole('dialog', { name: 'Boas-vindas ao Tramotak' }).getByRole('button', { name: 'Pular introdução' }).click()
+    await page.evaluate((path) => window.api.courses.import({ path, title: 'Curso Capa', structure: 'auto', numbering: 'dot' }), coursePath)
+    await page.getByRole('link', { name: 'Início' }).click()
+    const card = page.locator('article', { hasText: 'Curso Capa' })
+    await expect(card).toBeVisible()
+    await expect(card.locator('img')).toHaveCount(0) // sem capa: a gerada, com as iniciais
+
+    // O seletor de arquivo nativo devolve direto o ícone do app (um PNG de verdade).
+    const png = join(__dirname, '..', '..', 'resources', 'icons', '256x256.png')
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as typeof dialog.showOpenDialog
+    }, png)
+    await card.getByRole('button', { name: 'Ações de Curso Capa' }).click()
+    await page.getByRole('menuitem', { name: 'Escolher capa…' }).click()
+    await expect(card.locator('img')).toBeVisible()
+    await expect.poll(() => card.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+
+    // A capa vai no banco: continua depois de um reinício.
+    await app.close()
+    firstClosed = true
+    const second = await launch()
+    try {
+      const again = second.page.locator('article', { hasText: 'Curso Capa' })
+      await expect(again.locator('img')).toBeVisible()
+      await again.getByRole('button', { name: 'Ações de Curso Capa' }).click()
+      await second.page.getByRole('menuitem', { name: 'Remover capa' }).click()
+      await expect(again.locator('img')).toHaveCount(0)
+
+      // Excluir pelo Início, com confirmação.
+      await again.getByRole('button', { name: 'Ações de Curso Capa' }).click()
+      await second.page.getByRole('menuitem', { name: 'Excluir' }).click()
+      const confirm = second.page.getByRole('dialog', { name: 'Excluir curso' })
+      await expect(confirm).toContainText('Curso Capa')
+      await confirm.getByRole('button', { name: 'Excluir' }).click()
+      await expect(second.page.locator('article', { hasText: 'Curso Capa' })).toHaveCount(0)
+      expect(await second.page.evaluate(() => window.api.courses.list())).toHaveLength(0)
+    } finally {
+      await second.app.close()
+    }
+  } finally {
+    if (!firstClosed) await app.close()
+  }
+})
+
 test('exportar para o Anki: .apkg pela tela, texto com cabeçalhos, e o pacote volta pelo importador', async () => {
   const { page, app } = await launch()
   const apkg = join(workdir, 'export.apkg')

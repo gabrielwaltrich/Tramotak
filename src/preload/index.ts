@@ -223,6 +223,8 @@ const api: TramotakApi = {
     delete: (id) => ipcRenderer.invoke(IPC.coursesDelete, id),
     revalidate: (id) => ipcRenderer.invoke(IPC.coursesRevalidate, id),
     relocate: (id) => ipcRenderer.invoke(IPC.coursesRelocate, id),
+    pickCover: (id) => ipcRenderer.invoke(IPC.coursesPickCover, id),
+    removeCover: (id) => ipcRenderer.invoke(IPC.coursesRemoveCover, id),
     fillDurations: (id) => ipcRenderer.invoke(IPC.coursesFillDurations, id),
     setTitleRules: (id, rules) => ipcRenderer.invoke(IPC.coursesSetTitleRules, id, rules),
     onDurations: (callback) => {
@@ -278,6 +280,20 @@ const api: TramotakApi = {
     chooseFolder: () => ipcRenderer.invoke(IPC.backupChooseFolder),
     clearFolder: () => ipcRenderer.invoke(IPC.backupClearFolder),
     folderNow: () => ipcRenderer.invoke(IPC.backupFolderNow)
+  },
+  drive: {
+    status: () => ipcRenderer.invoke(IPC.driveStatus),
+    setCredentials: (clientId, clientSecret) => ipcRenderer.invoke(IPC.driveSetCredentials, clientId, clientSecret),
+    connect: () => ipcRenderer.invoke(IPC.driveConnect),
+    disconnect: () => ipcRenderer.invoke(IPC.driveDisconnect),
+    folders: (parent, root) => ipcRenderer.invoke(IPC.driveFolders, parent, root),
+    backupStatus: () => ipcRenderer.invoke(IPC.driveBackupStatus),
+    backupSetEnabled: (enabled) => ipcRenderer.invoke(IPC.driveBackupSetEnabled, enabled),
+    backupNow: () => ipcRenderer.invoke(IPC.driveBackupNow),
+    backupList: () => ipcRenderer.invoke(IPC.driveBackupList),
+    backupInspect: (id) => ipcRenderer.invoke(IPC.driveBackupInspect, id),
+    backupRestore: (id) => ipcRenderer.invoke(IPC.driveBackupRestore, id),
+    clearCache: () => ipcRenderer.invoke(IPC.driveClearCache)
   },
   packages: {
     catalog: () => ipcRenderer.invoke(IPC.packageCatalog),

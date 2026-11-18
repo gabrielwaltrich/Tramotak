@@ -13,6 +13,7 @@ import {
   setDuration,
   setFavorite
 } from '../db/lessons'
+import { localAssetPath, localLessonPath } from '../drive/files'
 
 /** Aulas de texto maiores que isso não são carregadas inline. */
 const MAX_TEXT_BYTES = 2 * 1024 * 1024
@@ -33,7 +34,8 @@ export function registerLessonIpc(db: Database): void {
   ipcMain.handle(IPC.lessonsGet, (_e, id: number) => getLessonView(db, assertId(id)))
 
   ipcMain.handle(IPC.lessonsText, async (_e, id: number) => {
-    const path = lessonFilePath(db, assertId(id))
+    const lessonId = assertId(id)
+    const path = (await localLessonPath(db, lessonId)) ?? lessonFilePath(db, lessonId)
     const info = await stat(path).catch(() => null)
     if (!info) throw new Error('Arquivo não encontrado no disco')
     if (info.size > MAX_TEXT_BYTES) throw new Error('Arquivo de texto grande demais para exibir aqui')
@@ -55,7 +57,11 @@ export function registerLessonIpc(db: Database): void {
   ipcMain.handle(IPC.lessonsSetFavorite, (_e, id: number, value: boolean) => setFavorite(db, assertId(id), Boolean(value)))
   ipcMain.handle(IPC.lessonsSetDuration, (_e, id: number, sec: number) => setDuration(db, assertId(id), finite(sec) ?? 0))
 
-  ipcMain.handle(IPC.filesOpenLesson, (_e, id: number) => openPath(lessonFilePath(db, assertId(id))))
-  ipcMain.handle(IPC.filesOpenAsset, (_e, id: number) => openPath(assetFilePath(db, assertId(id))))
-  ipcMain.handle(IPC.filesShowLesson, (_e, id: number) => shell.showItemInFolder(lessonFilePath(db, assertId(id))))
+  ipcMain.handle(IPC.filesOpenLesson, async (_e, id: number) => openPath((await localLessonPath(db, assertId(id))) ?? lessonFilePath(db, assertId(id))))
+  ipcMain.handle(IPC.filesOpenAsset, async (_e, id: number) => openPath((await localAssetPath(db, assertId(id))) ?? assetFilePath(db, assertId(id))))
+  ipcMain.handle(IPC.filesShowLesson, async (_e, id: number) => {
+    const local = await localLessonPath(db, assertId(id))
+    if (local) return shell.showItemInFolder(local)
+    shell.showItemInFolder(lessonFilePath(db, assertId(id)))
+  })
 }
