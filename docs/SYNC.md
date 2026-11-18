@@ -15,7 +15,7 @@ local e trocam *mudanças* pelo Google Drive. Nenhum servidor nosso.
 ## 2. Identidade
 
 - `device_id`: UUID v4 gerado na primeira execução, guardado em `settings` (nunca muda).
-- Toda linha sincronizável ganha `sync_id TEXT UNIQUE` (UUID v7, ordenável) e `updated_hlc TEXT`.
+- Toda linha sincronizável ganha `sync_id TEXT UNIQUE` (128 bits aleatórios em hexadecimal, 32 caracteres) e `updated_hlc TEXT`.
 - Relações entre linhas viajam por `sync_id`, nunca por id inteiro.
 - **Curso:** a chave é a pasta do Drive (`gdrive:<id>`). Cursos só locais não sincronizam (o celular não tem os arquivos); a
   lista deles não é publicada.
@@ -47,15 +47,16 @@ Cada linha de log:
 
 Leitura: para cada outra pasta `Tramotak Sync · *` visível, lê `meta.json`, compara com o cursor guardado
 (`sync_cursors(device_id, arquivo, byte)`), baixa só o que falta (Range) e aplica **em uma transação**.
-Escrita: envia as operações locais novas anexando ao `log` atual (upload de arquivo novo a cada lote; no Drive não há
-*append*, então o lote vira um arquivo `log-<n>.jsonl` pequeno e a compactação junta os pequenos).
+Escrita: cada envio cria um arquivo novo `log-<hlc da primeira operação>.jsonl` (no Drive não há *append* e arquivos já
+enviados nunca mudam). O cursor de quem lê é só a lista de nomes já aplicados. A compactação dos arquivos pequenos e o
+*snapshot* ficam para depois.
 
 ## 5. Entidades
 
 | `e` | Origem (tabela) | Regra de conflito |
 |---|---|---|
 | `course` | `courses` (só Drive) | desktop publica; título/descrição/estrutura: maior `hlc`; capa: `put` à parte |
-| `lesson_progress` | `lesson_progress` | posição/`last_watched_at`: maior `hlc`; `completed_at`: o primeiro não nulo permanece até um `put` explícito mais novo; `favorite`: maior `hlc` |
+| `lesson_progress` | `lesson_progress` | linha inteira: maior `hlc` (quem desmarca "concluída" espera que isso valha nos dois lados) |
 | `note` | `notes` | maior `hlc` |
 | `pdf_highlight` | `pdf_highlights` | maior `hlc` |
 | `deck`, `card` | `decks`, `cards` | conteúdo (frente/verso/opções): maior `hlc`. **Agendamento (estado FSRS) não viaja como campo**: é recalculado das revisões |
@@ -95,7 +96,13 @@ cada lado transcreve ou recebe como arquivo opcional numa versão futura), `cour
 - Nada sai do Drive da própria pessoa; o conteúdo dos logs não é cifrado além do que o Google já faz (decisão a rever: opção
   de senha para cifrar os logs).
 
-## 8. Fases de implementação (desktop)
+## 8. Estado da implementação (desktop)
+
+Feito: relógio, migrações, gatilhos, aplicação com conflitos e *replay* de revisões, motor de rodada (`runSync`), transporte pelo
+Drive, painel em Configurações → Google Drive, vetores compartilhados. Entidades já sincronizadas: anotações, progresso,
+baralhos, cartas, revisões e sessões de estudo. Faltam as demais (§5) e a compactação.
+
+## 9. Fases de implementação (desktop)
 
 1. HLC, `device_id`, migração e tabelas de controle (+ testes).
 2. `toOp/applyOp` das entidades de estudo (progresso, notas, flashcards e revisões) + motor aplicar/enviar sobre uma "pasta

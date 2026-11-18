@@ -49,3 +49,26 @@ export interface DriveBackupEntry {
   bytes: number
   modifiedAt: number
 }
+
+// ── Sincronização com outros dispositivos (docs/SYNC.md) ────────────────────
+
+export interface SyncDevice {
+  deviceId: string
+  nickname: string
+  lastSeen: number | null
+}
+
+export interface SyncStatus {
+  enabled: boolean
+  /** Nome que os outros dispositivos veem para este. */
+  nickname: string
+  lastAt: number | null
+  error: string | null
+  /** Operações deste dispositivo ainda não enviadas. */
+  pending: number
+  /** Operações recebidas que esperam o curso ou o baralho existir aqui. */
+  waiting: number
+  devices: SyncDevice[]
+  /** Dispositivos que usam um protocolo mais novo (precisa atualizar o app). */
+  tooNew: string[]
+}

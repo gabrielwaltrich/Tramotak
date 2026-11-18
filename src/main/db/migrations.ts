@@ -1,3 +1,4 @@
+import { SYNC_TRIGGERS_SQL } from './syncTriggers'
 /**
  * Migrations em ordem. A versão aplicada fica em `PRAGMA user_version`.
  * Nunca edite uma migration já publicada: crie uma nova no fim da lista.
@@ -498,5 +499,7 @@ export const MIGRATIONS: string[] = [
     protocol   INTEGER NOT NULL DEFAULT 1,
     last_seen  INTEGER
   );
-  `
+  `,
+  /* 19 — gatilhos de sync (db/syncTriggers.ts): `sync_id` nas tabelas sincronizáveis e registro das mudanças. */
+  SYNC_TRIGGERS_SQL
 ]

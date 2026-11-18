@@ -295,6 +295,12 @@ const api: TramotakApi = {
     backupRestore: (id) => ipcRenderer.invoke(IPC.driveBackupRestore, id),
     clearCache: () => ipcRenderer.invoke(IPC.driveClearCache)
   },
+  sync: {
+    status: () => ipcRenderer.invoke(IPC.syncStatus),
+    setEnabled: (enabled) => ipcRenderer.invoke(IPC.syncSetEnabled, enabled),
+    setNickname: (nickname) => ipcRenderer.invoke(IPC.syncSetNickname, nickname),
+    now: () => ipcRenderer.invoke(IPC.syncNow)
+  },
   packages: {
     catalog: () => ipcRenderer.invoke(IPC.packageCatalog),
     export: (selection) => ipcRenderer.invoke(IPC.packageExport, selection),

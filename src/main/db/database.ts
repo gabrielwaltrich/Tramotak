@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
+import { installSyncFunctions, initSyncState } from '../sync/state'
 import { MIGRATIONS } from './migrations'
 
 export type Database = DatabaseSync
@@ -9,6 +10,7 @@ export function openDatabase(path: string): Database {
   db.exec('PRAGMA foreign_keys = ON')
   if (path !== ':memory:') db.exec('PRAGMA journal_mode = WAL')
   migrate(db)
+  initSyncState(db)
   return db
 }
 
@@ -17,6 +19,7 @@ export function schemaVersion(db: Database): number {
 }
 
 export function migrate(db: Database): void {
+  installSyncFunctions(db)
   const current = schemaVersion(db)
   for (let version = current + 1; version <= MIGRATIONS.length; version++) {
     transaction(db, () => {

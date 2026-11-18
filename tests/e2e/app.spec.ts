@@ -1306,8 +1306,10 @@ test('Início: capa personalizada no curso e exclusão pelo menu', async () => {
   const { app, page } = await launch()
   let firstClosed = false
   try {
-    await page.getByRole('dialog', { name: 'Boas-vindas ao Tramotak' }).getByRole('button', { name: 'Pular introdução' }).click()
-    await page.evaluate((path) => window.api.courses.import({ path, title: 'Curso Capa', structure: 'auto', numbering: 'dot' }), coursePath)
+    // Os testes dividem o mesmo perfil: importa uma cópia da pasta (a original já foi importada) e mexe só nela.
+    const copy = join(workdir, 'Curso Capa')
+    await cp(coursePath, copy, { recursive: true })
+    await page.evaluate((path) => window.api.courses.import({ path, title: 'Curso Capa', structure: 'auto', numbering: 'dot' }), copy)
     await page.getByRole('link', { name: 'Início' }).click()
     const card = page.locator('article', { hasText: 'Curso Capa' })
     await expect(card).toBeVisible()
@@ -1341,7 +1343,7 @@ test('Início: capa personalizada no curso e exclusão pelo menu', async () => {
       await expect(confirm).toContainText('Curso Capa')
       await confirm.getByRole('button', { name: 'Excluir' }).click()
       await expect(second.page.locator('article', { hasText: 'Curso Capa' })).toHaveCount(0)
-      expect(await second.page.evaluate(() => window.api.courses.list())).toHaveLength(0)
+      expect((await second.page.evaluate(() => window.api.courses.list())).map((c) => c.title)).not.toContain('Curso Capa')
     } finally {
       await second.app.close()
     }

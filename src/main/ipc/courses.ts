@@ -20,6 +20,7 @@ import { scanCourse, scanTree } from '../scanner/scan'
 import { driveFolderId, isDriveRoot } from '@shared/drive'
 import type { ScanWarning } from '@shared/course'
 import { saveRemoteFiles } from '../db/remote'
+import { retryDeferred } from '../sync/apply'
 import { getDriveClient } from '../drive/files'
 import { readDriveTree, type RemoteFileInfo } from '../drive/tree'
 
@@ -104,7 +105,10 @@ export function registerCourseIpc(db: Database, onScanned: (courseId: number) =>
     if (findCourseByRoot(db, root) !== null) throw new Error('Esta pasta já foi importada')
     if (scan.stats.lessons === 0) throw new Error('Nenhuma aula encontrada nesta pasta')
     const courseId = insertScannedCourse(db, { title, rootPath: root, numbering: input.numbering, scanStructure: input.structure }, scan)
-    if (remote) saveRemoteFiles(db, courseId, remote)
+    if (remote) {
+      saveRemoteFiles(db, courseId, remote)
+      retryDeferred(db) // anotações e progresso que já chegaram de outro dispositivo para este curso
+    }
     onScanned(courseId)
     return courseId
   })
@@ -125,6 +129,7 @@ export function registerCourseIpc(db: Database, onScanned: (courseId: number) =>
       const { scan, remote } = await scanSource(course.rootPath, { structure: course.scanStructure, numbering: course.numbering })
       const result = transaction(db, () => revalidateCourse(db, course.id, scan))
       if (remote) saveRemoteFiles(db, course.id, remote)
+      retryDeferred(db)
       return result
     }
     const root = await assertDirectory(course.rootPath).catch(() => {

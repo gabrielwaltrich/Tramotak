@@ -9,11 +9,15 @@ import { DriveClient } from '../drive/client'
 import { getDriveCacheDir } from '../drive/cache'
 import { setDriveClient } from '../drive/files'
 import type { Database } from '../db/database'
+import { getInternal, setInternal } from '../db/settings'
+import { SyncController } from '../sync/controller'
+import { DriveSyncTransport } from '../sync/driveTransport'
 
 export interface DriveRuntime {
   auth: DriveAuth
   client: DriveClient
   backup: DriveBackup
+  sync: SyncController
 }
 
 const assertDriveId = (value: unknown): string => {
@@ -26,11 +30,16 @@ export function createDriveRuntime(db: Database, tmpDir: string): DriveRuntime {
   const client = new DriveClient(auth)
   setDriveClient(client)
   const backup = new DriveBackup({ db, client, tmpDir, connected: () => auth.status().connected })
-  return { auth, client, backup }
+  const transport = new DriveSyncTransport(client, {
+    get: () => (typeof getInternal(db, 'sync.folderId') === 'string' ? (getInternal(db, 'sync.folderId') as string) : null),
+    set: (id) => setInternal(db, 'sync.folderId', id)
+  })
+  const sync = new SyncController(db, () => transport, () => auth.status().connected)
+  return { auth, client, backup, sync }
 }
 
 export function registerDriveIpc(runtime: DriveRuntime, opts: { userData: string; canRelaunch: boolean; restart: (relaunch: boolean) => void }): void {
-  const { auth, client, backup } = runtime
+  const { auth, client, backup, sync } = runtime
 
   ipcMain.handle(IPC.driveStatus, () => auth.status())
   ipcMain.handle(IPC.driveSetCredentials, (_e, clientId: string, clientSecret: string) => {
@@ -44,6 +53,7 @@ export function registerDriveIpc(runtime: DriveRuntime, opts: { userData: string
   })
   ipcMain.handle(IPC.driveDisconnect, async () => {
     backup.setEnabled(false)
+    sync.setEnabled(false)
     await auth.disconnect()
     return auth.status()
   })
@@ -68,6 +78,17 @@ export function registerDriveIpc(runtime: DriveRuntime, opts: { userData: string
     setTimeout(() => opts.restart(opts.canRelaunch), opts.canRelaunch ? 300 : 4000)
     return { relaunch: opts.canRelaunch }
   })
+
+  ipcMain.handle(IPC.syncStatus, () => sync.status())
+  ipcMain.handle(IPC.syncSetEnabled, async (_e, enabled: boolean) => {
+    sync.setEnabled(Boolean(enabled))
+    return enabled ? sync.run() : sync.status()
+  })
+  ipcMain.handle(IPC.syncSetNickname, (_e, nickname: string) => {
+    sync.setNickname(String(nickname ?? ''))
+    return sync.status()
+  })
+  ipcMain.handle(IPC.syncNow, () => sync.run())
 
   ipcMain.handle(IPC.driveClearCache, async () => {
     const dir = getDriveCacheDir()

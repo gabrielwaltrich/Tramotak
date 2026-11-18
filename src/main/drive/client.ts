@@ -179,6 +179,22 @@ export class DriveClient {
       .sort((a, b) => b.modifiedAt - a.modifiedAt || b.name.localeCompare(a.name))
   }
 
+  // ── Sincronização com outros dispositivos ────────────────────────────────
+
+  /** Pastas cujo nome começa com `prefix` (as de todos os dispositivos, que o `drive.readonly` enxerga). */
+  async foldersNamed(prefix: string): Promise<DriveFolderEntry[]> {
+    const found = await this.list(`name contains ${q(prefix)} and mimeType = '${FOLDER_MIME}' and trashed = false`, 'id,name,mimeType')
+    return found.filter((f) => f.name.startsWith(prefix)).map((f) => ({ id: f.id, name: f.name }))
+  }
+
+  async files(folderId: string): Promise<{ id: string; name: string; size: number }[]> {
+    return (await this.children(folderId)).filter((f) => !f.isFolder).map((f) => ({ id: f.id, name: f.name, size: f.size }))
+  }
+
+  async readText(fileId: string): Promise<string> {
+    return (await this.media(fileId)).text()
+  }
+
   async remove(fileId: string): Promise<void> {
     const response = await this.request(`${API}/files/${encodeURIComponent(fileId)}?supportsAllDrives=true`, { method: 'DELETE' })
     if (!response.ok && response.status !== 404) throw await driveError(response)

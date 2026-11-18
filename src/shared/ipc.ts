@@ -13,7 +13,7 @@ import type { Compatibility, MediaJob, MediaJobKind, Transcript, WhisperModelId 
 import type { TitleRules } from './titleRules'
 import type { UpdateInfo } from './updates'
 import type { OnboardingView, SampleInfo } from './onboarding'
-import type { DriveBackupEntry, DriveBackupStatus, DriveFolderEntry, DriveRoot, DriveStatus } from './drive'
+import type { DriveBackupEntry, DriveBackupStatus, DriveFolderEntry, DriveRoot, DriveStatus, SyncStatus } from './drive'
 import type { BackupInfo, BackupListing, BackupPlace, FolderBackupStatus, ExportCatalog, ExportSelection, ImportRequest as PackageImportRequest, PackageImportResult, PackagePreview } from './backup'
 import type { AiGenerateRequest, AiGenerateResponse, AiLink, AiModelInfo, AiModels, AiProvider, AiSource, AiSourceRef, ChatMaterialInfo, ChatMessage, ChatSendRequest, CourseChatMaterial, CourseChatSendRequest } from './ai'
 import type {
@@ -265,6 +265,10 @@ export const IPC = {
   driveBackupInspect: 'drive:backupInspect',
   driveBackupRestore: 'drive:backupRestore',
   driveClearCache: 'drive:clearCache',
+  syncStatus: 'sync:status',
+  syncSetEnabled: 'sync:setEnabled',
+  syncSetNickname: 'sync:setNickname',
+  syncNow: 'sync:now',
   packageCatalog: 'package:catalog',
   packageExport: 'package:export',
   packageOpen: 'package:open',
@@ -631,6 +635,13 @@ export interface TramotakApi {
     backupRestore(id: string): Promise<{ relaunch: boolean }>
     /** Apaga as cópias locais de arquivos do Drive (voltam a ser baixadas quando precisar). */
     clearCache(): Promise<void>
+  }
+  sync: {
+    status(): Promise<SyncStatus>
+    /** Liga ou desliga a sincronização com outros dispositivos (liga e já faz a primeira rodada). */
+    setEnabled(enabled: boolean): Promise<SyncStatus>
+    setNickname(nickname: string): Promise<SyncStatus>
+    now(): Promise<SyncStatus>
   }
   diagnostics: {
     /** Texto do diagnóstico já sem dados pessoais (o mesmo que vai ser copiado ou salvo). */

@@ -71,7 +71,7 @@ function parseOptions(json: string | null | undefined): DeckOptions {
   }
 }
 
-function deckOptions(db: Database, deckId: number): DeckOptions {
+export function deckOptions(db: Database, deckId: number): DeckOptions {
   const row = db.prepare('SELECT options_json AS json FROM decks WHERE id = ?').get(deckId) as { json: string } | undefined
   return parseOptions(row?.json)
 }

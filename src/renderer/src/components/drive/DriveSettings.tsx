@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Cloud, CloudUpload, Loader2, LogOut, RotateCcw, Trash2 } from 'lucide-react'
+import { AlertTriangle, Cloud, CloudUpload, Loader2, LogOut, RefreshCw, RotateCcw, Smartphone, Trash2 } from 'lucide-react'
 import type { BackupInfo } from '@shared/backup'
 import type { DriveBackupEntry } from '@shared/drive'
 import { formatBytes, plural } from '@shared/format'
@@ -11,7 +11,7 @@ import { Modal } from '../Modal'
 import { useToast } from '../Toast'
 
 const dateTime = (sec: number) => new Date(sec * 1000).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
-const KEYS = { status: ['drive', 'status'], backup: ['drive', 'backup'], list: ['drive', 'backups'] } as const
+const KEYS = { status: ['drive', 'status'], backup: ['drive', 'backup'], list: ['drive', 'backups'], sync: ['drive', 'sync'] } as const
 
 function Credentials({ onSaved }: { onSaved: () => void }) {
   const [id, setId] = useState('')
@@ -101,6 +101,70 @@ function RestoreDialog({ entry, onClose }: { entry: DriveBackupEntry | null; onC
         {restore.data?.relaunch === false && <p className="text-warning">O app vai fechar. Abra o Tramotak de novo para concluir.</p>}
       </div>
     </Modal>
+  )
+}
+
+function SyncPanel() {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  const status = useQuery({ queryKey: KEYS.sync, queryFn: () => window.api.sync.status(), refetchInterval: 15_000 })
+  const [nickname, setNickname] = useState<string | null>(null)
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: KEYS.sync })
+  const onError = (error: unknown) => toast(errorMessage(error), 'error')
+  const toggle = useMutation({ mutationFn: (on: boolean) => window.api.sync.setEnabled(on), onSuccess: refresh, onError })
+  const now = useMutation({ mutationFn: () => window.api.sync.now(), onSuccess: refresh, onError })
+  const rename = useMutation({ mutationFn: (name: string) => window.api.sync.setNickname(name), onSuccess: () => { setNickname(null); refresh() }, onError })
+  const s = status.data
+  if (!s) return null
+  return (
+    <div className="border-t border-border pt-5">
+      <label className="flex items-start gap-3 text-sm">
+        <input type="checkbox" className="mt-1" checked={s.enabled} disabled={toggle.isPending} onChange={(e) => toggle.mutate(e.target.checked)} />
+        <span>
+          <span className="flex items-center gap-2 font-medium">
+            <Smartphone size={14} /> Sincronizar com outros dispositivos (celular Android)
+          </span>
+          <span className="block text-muted">
+            Progresso, anotações e flashcards dos cursos do Drive seguem você entre o computador e o celular. Os dados passam
+            só pelo seu Drive.
+          </span>
+        </span>
+      </label>
+      {s.enabled && (
+        <div className="mt-3 space-y-3 pl-7">
+          <div className="flex flex-wrap items-end gap-2">
+            <div>
+              <Label htmlFor="sync-name">Nome deste dispositivo</Label>
+              <TextInput id="sync-name" value={nickname ?? s.nickname} onChange={(e) => setNickname(e.target.value)} className="w-56" />
+            </div>
+            {nickname !== null && nickname.trim() !== s.nickname && (
+              <Button variant="ghost" onClick={() => rename.mutate(nickname)} disabled={rename.isPending}>Salvar nome</Button>
+            )}
+            <Button variant="ghost" onClick={() => now.mutate()} disabled={now.isPending || toggle.isPending}>
+              {now.isPending ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />} Sincronizar agora
+            </Button>
+          </div>
+          <p className="text-sm text-muted">
+            {s.lastAt ? `Última sincronização: ${dateTime(s.lastAt)}` : 'Ainda não sincronizou.'}
+            {s.pending > 0 && ` · ${s.pending} mudança${s.pending > 1 ? 's' : ''} para enviar`}
+          </p>
+          {s.error && (
+            <p className="flex items-start gap-2 text-sm text-warning">
+              <AlertTriangle size={14} className="mt-0.5 shrink-0" /> {s.error}
+            </p>
+          )}
+          {s.tooNew.length > 0 && <p className="text-sm text-warning">Atualize o Tramotak: {s.tooNew.join(', ')} usa uma versão mais nova da sincronização.</p>}
+          {s.waiting > 0 && (
+            <p className="text-sm text-muted">
+              {s.waiting} item{s.waiting > 1 ? 's' : ''} de outro dispositivo espera{s.waiting > 1 ? 'm' : ''} o curso correspondente ser importado aqui.
+            </p>
+          )}
+          <p className="text-sm text-muted">
+            {s.devices.length > 0 ? `Outros dispositivos: ${s.devices.map((d) => d.nickname || d.deviceId.slice(0, 8)).join(', ')}` : 'Nenhum outro dispositivo apareceu ainda.'}
+          </p>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -197,6 +261,8 @@ export function DriveSettings() {
               </div>
             )}
           </div>
+
+          <SyncPanel />
 
           <div className="border-t border-border pt-5">
             <p className="mb-2 text-sm text-muted">

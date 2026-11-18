@@ -280,10 +280,11 @@ app.whenReady().then(() => {
     // Backup na pasta escolhida ao fechar, se algo mudou: a saída espera até 20 s e depois fecha de qualquer jeito.
     const pendingFolder = Boolean(folderBackup?.status().path && folderBackup.changed())
     const pendingDrive = Boolean(drive?.backup.status().enabled && drive.auth.status().connected && drive.backup.changed())
-    if (!quitBackupDone && !installingUpdate && db && (pendingFolder || pendingDrive)) {
+    const pendingSync = Boolean(drive?.sync.hasPending())
+    if (!quitBackupDone && !installingUpdate && db && (pendingFolder || pendingDrive || pendingSync)) {
       quitBackupDone = true
       event.preventDefault()
-      void withTimeout(Promise.all([pendingFolder ? folderBackup!.run() : null, pendingDrive ? drive!.backup.run() : null]), 20_000, 'tempo esgotado')
+      void withTimeout(Promise.all([pendingFolder ? folderBackup!.run() : null, pendingDrive ? drive!.backup.run() : null, pendingSync ? drive!.sync.run() : null]), 20_000, 'tempo esgotado')
         .catch((error) => console.error('Backup na pasta ao fechar falhou:', error))
         .finally(() => app.quit())
       return
@@ -383,6 +384,9 @@ function scheduleAutoBackup(backupsDir: string): void {
   }
   setTimeout(run, 60_000).unref()
   setInterval(run, 3600_000).unref()
+  // Sincronização com outros dispositivos: ao abrir e a cada 5 minutos (só faz algo se estiver ligada).
+  setTimeout(() => void drive?.sync.run(), 20_000).unref()
+  setInterval(() => void drive?.sync.run(), 300_000).unref()
 }
 
 app.on('will-quit', () => {

@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Tramotak" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#171717</item>
+        <item name="android:statusBarColor">#171717</item>
+        <item name="android:navigationBarColor">#171717</item>
+    </style>
+</resources>

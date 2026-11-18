@@ -1,0 +1,37 @@
+{
+  "description": "Anotações e progresso: o carimbo (hlc) mais novo vence, exclusão vence put antigo, ordem de chegada não importa, repetir não muda nada.",
+  "seed": { "courses": [{ "root": "gdrive:abc12", "lessons": ["Mod/a.mp4", "Mod/b.mp4"] }] },
+  "scenarios": [
+    {
+      "name": "a edição mais nova vence, mesmo chegando antes",
+      "ops": [
+        { "e": "note", "k": "11111111111111111111111111111111", "op": "put", "hlc": "1763500002000-0000-bbbb", "d": { "lesson": { "c": "gdrive:abc12", "r": "Mod/a.mp4" }, "ts": 10, "body": "nova", "page": null, "asset": null, "created": 1, "updated": 2 } },
+        { "e": "note", "k": "11111111111111111111111111111111", "op": "put", "hlc": "1763500001000-0000-aaaa", "d": { "lesson": { "c": "gdrive:abc12", "r": "Mod/a.mp4" }, "ts": 10, "body": "velha", "page": null, "asset": null, "created": 1, "updated": 1 } }
+      ],
+      "expect": { "notes": [{ "sync_id": "11111111111111111111111111111111", "body_md": "nova", "timestamp_sec": 10 }] }
+    },
+    {
+      "name": "exclusão mais nova apaga; put mais velho depois não ressuscita",
+      "ops": [
+        { "e": "note", "k": "22222222222222222222222222222222", "op": "put", "hlc": "1763500001000-0000-aaaa", "d": { "lesson": { "c": "gdrive:abc12", "r": "Mod/a.mp4" }, "ts": null, "body": "x", "page": null, "asset": null, "created": 1, "updated": 1 } },
+        { "e": "note", "k": "22222222222222222222222222222222", "op": "del", "hlc": "1763500003000-0000-bbbb", "d": null },
+        { "e": "note", "k": "22222222222222222222222222222222", "op": "put", "hlc": "1763500002000-0000-aaaa", "d": { "lesson": { "c": "gdrive:abc12", "r": "Mod/a.mp4" }, "ts": null, "body": "volta?", "page": null, "asset": null, "created": 1, "updated": 2 } }
+      ],
+      "expect": { "notes": [] }
+    },
+    {
+      "name": "progresso: o mais recente vence por aula",
+      "ops": [
+        { "e": "lesson_progress", "k": "gdrive:abc12|Mod/a.mp4", "op": "put", "hlc": "1763500001000-0000-aaaa", "d": { "c": "gdrive:abc12", "r": "Mod/a.mp4", "pos": 30, "dur": 600, "done": null, "fav": 0, "last": 100 } },
+        { "e": "lesson_progress", "k": "gdrive:abc12|Mod/a.mp4", "op": "put", "hlc": "1763500005000-0000-bbbb", "d": { "c": "gdrive:abc12", "r": "Mod/a.mp4", "pos": 590, "dur": 600, "done": 200, "fav": 1, "last": 200 } },
+        { "e": "lesson_progress", "k": "gdrive:abc12|Mod/b.mp4", "op": "put", "hlc": "1763500001000-0000-aaaa", "d": { "c": "gdrive:abc12", "r": "Mod/b.mp4", "pos": 5, "dur": null, "done": null, "fav": 0, "last": 50 } }
+      ],
+      "expect": {
+        "lesson_progress": [
+          { "rel": "Mod/a.mp4", "position_sec": 590, "completed_at": 200, "favorite": 1 },
+          { "rel": "Mod/b.mp4", "position_sec": 5, "completed_at": null, "favorite": 0 }
+        ]
+      }
+    }
+  ]
+}

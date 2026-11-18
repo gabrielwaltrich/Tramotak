@@ -138,8 +138,8 @@ widget, notificações, PiP, áudio em segundo plano, atalhos do launcher ("Revi
 | Marco | Entrega | APK utilizável? |
 |---|---|---|
 | M0 | `docs/SYNC.md` aprovado e vetores de teste compartilhados | não |
-| M1 | **Sincronização no desktop** (fases 1 a 3 do SYNC.md): progresso, anotações, flashcards, revisões | não |
-| M2 | App Android: login, biblioteca do Drive, player com progresso e anotações sincronizados | sim (assistir e anotar) |
+| M1 | **Sincronização no desktop** (fases 1 a 3 do SYNC.md): progresso, anotações, flashcards, revisões — **feito** | não |
+| M2 | App Android: login, biblioteca do Drive, player com progresso e anotações sincronizados — **em andamento** (esqueleto e núcleo de sync prontos; veja `android/README.md`) | sim (assistir e anotar) |
 | M3 | + flashcards FSRS, Início/Progresso, planner, notificações, PiP, widget | sim (estudo diário completo) → **desbloqueia a 1.0** |
 | M4 | + questões/simulados, PDF, cadernos, mapas mentais | sim |
 | M5 | + IA, Pomodoro, transcrição na nuvem, offline por curso, Anki | sim |
