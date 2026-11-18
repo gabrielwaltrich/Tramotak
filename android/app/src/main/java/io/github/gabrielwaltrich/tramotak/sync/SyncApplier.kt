@@ -4,15 +4,15 @@ enum class Outcome { APPLIED, DEFERRED, SKIPPED }
 
 /** Aplica uma operação a uma entidade (anotação, progresso…). A implementação com Room vem nos marcos seguintes. */
 fun interface EntityApplier {
-    fun apply(op: RemoteOp): Outcome
+    suspend fun apply(op: RemoteOp): Outcome
 }
 
 /** Onde ficam a versão (último carimbo) de cada linha e as operações que esperam algo que ainda não existe. */
 interface VersionStore {
-    fun version(entity: String, key: String): String?
-    fun record(op: RemoteOp)
-    fun defer(op: RemoteOp)
-    fun undefer(entity: String, key: String)
+    suspend fun version(entity: String, key: String): String?
+    suspend fun record(op: RemoteOp)
+    suspend fun defer(op: RemoteOp)
+    suspend fun undefer(entity: String, key: String)
 }
 
 data class ApplyResult(val applied: Int = 0, val stale: Int = 0, val deferred: Int = 0)
@@ -27,7 +27,7 @@ class SyncApplier(
     private val immutable: Set<String> = setOf("review", "study_session"),
     private val clock: HlcClock? = null,
 ) {
-    fun apply(ops: List<RemoteOp>): ApplyResult {
+    suspend fun apply(ops: List<RemoteOp>): ApplyResult {
         var applied = 0
         var stale = 0
         var deferred = 0
@@ -44,7 +44,7 @@ class SyncApplier(
 
     private enum class Result { APPLIED, STALE, DEFERRED }
 
-    private fun applyOne(op: RemoteOp): Result {
+    private suspend fun applyOne(op: RemoteOp): Result {
         val applier = appliers[op.e] ?: return Result.STALE // entidade de um protocolo mais novo
         val current = versions.version(op.e, op.k)
         if (op.e !in immutable && current != null && HlcText.compare(current, op.hlc) >= 0) return Result.STALE

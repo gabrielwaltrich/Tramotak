@@ -1,0 +1,468 @@
+{
+  "description": "Montagem do curso a partir de uma árvore de pastas (o mesmo scanner no desktop e no Android). `in` é a árvore: f = arquivos, d = subpastas. `out` é gerado pelo scanner do desktop (UPDATE_VECTORS=1) e conferido à mão.",
+  "cases": [
+    {
+      "name": "módulos com aulas, legenda e anexo pelo nome-base",
+      "options": {
+        "structure": "auto",
+        "numbering": "dot"
+      },
+      "in": {
+        "d": {
+          "2. Avançado": {
+            "f": [
+              "1. Prática.mp4",
+              "1. Prática.pdf"
+            ]
+          },
+          "1. Introdução": {
+            "f": [
+              "2. Conceitos.mp4",
+              "1. Boas-vindas.mp4",
+              "1. Boas-vindas.pt-BR.srt",
+              "notas.txt",
+              "lixo.tmp",
+              "Thumbs.db"
+            ]
+          },
+          "10. Extras": {
+            "f": [
+              "a.mp4"
+            ]
+          }
+        }
+      },
+      "out": {
+        "structure": "modules",
+        "lessons": [],
+        "modules": [
+          {
+            "title": "Introdução",
+            "rel": "1. Introdução",
+            "lessons": [
+              {
+                "rel": "1. Introdução/1. Boas-vindas.mp4",
+                "title": "Boas-vindas",
+                "kind": "video",
+                "assets": [
+                  {
+                    "kind": "subtitle",
+                    "rel": "1. Introdução/1. Boas-vindas.pt-BR.srt",
+                    "lang": "pt-BR"
+                  }
+                ]
+              },
+              {
+                "rel": "1. Introdução/2. Conceitos.mp4",
+                "title": "Conceitos",
+                "kind": "video",
+                "assets": []
+              },
+              {
+                "rel": "1. Introdução/notas.txt",
+                "title": "notas",
+                "kind": "text",
+                "assets": []
+              }
+            ],
+            "children": []
+          },
+          {
+            "title": "Avançado",
+            "rel": "2. Avançado",
+            "lessons": [
+              {
+                "rel": "2. Avançado/1. Prática.mp4",
+                "title": "Prática",
+                "kind": "video",
+                "assets": [
+                  {
+                    "kind": "attachment",
+                    "rel": "2. Avançado/1. Prática.pdf",
+                    "lang": null
+                  }
+                ]
+              }
+            ],
+            "children": []
+          },
+          {
+            "title": "Extras",
+            "rel": "10. Extras",
+            "lessons": [
+              {
+                "rel": "10. Extras/a.mp4",
+                "title": "a",
+                "kind": "video",
+                "assets": []
+              }
+            ],
+            "children": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "pastas-aula (uma pasta por vídeo) viram aulas",
+      "options": {
+        "structure": "auto",
+        "numbering": "dot"
+      },
+      "in": {
+        "d": {
+          "Aula 2": {
+            "f": [
+              "video.mp4",
+              "slides.pdf",
+              "video.srt"
+            ]
+          },
+          "Aula 10": {
+            "f": [
+              "video.mkv"
+            ]
+          },
+          "Aula 1": {
+            "f": [
+              "video.mp4",
+              "video.en.vtt"
+            ]
+          }
+        }
+      },
+      "out": {
+        "structure": "flat",
+        "lessons": [
+          {
+            "rel": "Aula 1/video.mp4",
+            "title": "Aula 1",
+            "kind": "video",
+            "assets": [
+              {
+                "kind": "subtitle",
+                "rel": "Aula 1/video.en.vtt",
+                "lang": "en"
+              }
+            ]
+          },
+          {
+            "rel": "Aula 2/video.mp4",
+            "title": "Aula 2",
+            "kind": "video",
+            "assets": [
+              {
+                "kind": "attachment",
+                "rel": "Aula 2/slides.pdf",
+                "lang": null
+              },
+              {
+                "kind": "subtitle",
+                "rel": "Aula 2/video.srt",
+                "lang": null
+              }
+            ]
+          },
+          {
+            "rel": "Aula 10/video.mkv",
+            "title": "Aula 10",
+            "kind": "video",
+            "assets": []
+          }
+        ],
+        "modules": []
+      }
+    },
+    {
+      "name": "arquivos soltos na raiz",
+      "options": {
+        "structure": "auto",
+        "numbering": "dash"
+      },
+      "in": {
+        "f": [
+          "10 - Final.mp4",
+          "2 - Meio.mp4",
+          "1 - Começo.mp4",
+          "leia-me.md",
+          "Apostila.pdf"
+        ]
+      },
+      "out": {
+        "structure": "flat",
+        "lessons": [
+          {
+            "rel": "1 - Começo.mp4",
+            "title": "Começo",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "2 - Meio.mp4",
+            "title": "Meio",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "10 - Final.mp4",
+            "title": "Final",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "Apostila.pdf",
+            "title": "Apostila",
+            "kind": "document",
+            "assets": []
+          },
+          {
+            "rel": "leia-me.md",
+            "title": "leia-me",
+            "kind": "text",
+            "assets": []
+          }
+        ],
+        "modules": []
+      }
+    },
+    {
+      "name": "módulos e submódulos",
+      "options": {
+        "structure": "auto",
+        "numbering": "dot"
+      },
+      "in": {
+        "d": {
+          "1. Fundamentos": {
+            "d": {
+              "1. Lógica": {
+                "f": [
+                  "1. A.mp4",
+                  "2. B.mp4"
+                ]
+              },
+              "2. Dados": {
+                "f": [
+                  "1. C.mp4"
+                ]
+              }
+            },
+            "f": [
+              "0. Visão geral.mp4"
+            ]
+          },
+          "2. Prática": {
+            "f": [
+              "1. D.mp4"
+            ]
+          }
+        }
+      },
+      "out": {
+        "structure": "submodules",
+        "lessons": [],
+        "modules": [
+          {
+            "title": "Fundamentos",
+            "rel": "1. Fundamentos",
+            "lessons": [
+              {
+                "rel": "1. Fundamentos/0. Visão geral.mp4",
+                "title": "Visão geral",
+                "kind": "video",
+                "assets": []
+              }
+            ],
+            "children": [
+              {
+                "title": "Lógica",
+                "rel": "1. Fundamentos/1. Lógica",
+                "lessons": [
+                  {
+                    "rel": "1. Fundamentos/1. Lógica/1. A.mp4",
+                    "title": "A",
+                    "kind": "video",
+                    "assets": []
+                  },
+                  {
+                    "rel": "1. Fundamentos/1. Lógica/2. B.mp4",
+                    "title": "B",
+                    "kind": "video",
+                    "assets": []
+                  }
+                ],
+                "children": []
+              },
+              {
+                "title": "Dados",
+                "rel": "1. Fundamentos/2. Dados",
+                "lessons": [
+                  {
+                    "rel": "1. Fundamentos/2. Dados/1. C.mp4",
+                    "title": "C",
+                    "kind": "video",
+                    "assets": []
+                  }
+                ],
+                "children": []
+              }
+            ]
+          },
+          {
+            "title": "Prática",
+            "rel": "2. Prática",
+            "lessons": [
+              {
+                "rel": "2. Prática/1. D.mp4",
+                "title": "D",
+                "kind": "video",
+                "assets": []
+              }
+            ],
+            "children": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "estrutura forçada: módulos achata o que passa da profundidade",
+      "options": {
+        "structure": "modules",
+        "numbering": "dot"
+      },
+      "in": {
+        "d": {
+          "1. Fundamentos": {
+            "d": {
+              "1. Lógica": {
+                "f": [
+                  "1. A.mp4"
+                ]
+              }
+            },
+            "f": [
+              "0. Visão geral.mp4"
+            ]
+          }
+        }
+      },
+      "out": {
+        "structure": "modules",
+        "lessons": [],
+        "modules": [
+          {
+            "title": "Fundamentos",
+            "rel": "1. Fundamentos",
+            "lessons": [
+              {
+                "rel": "1. Fundamentos/0. Visão geral.mp4",
+                "title": "Visão geral",
+                "kind": "video",
+                "assets": []
+              },
+              {
+                "rel": "1. Fundamentos/1. Lógica/1. A.mp4",
+                "title": "A",
+                "kind": "video",
+                "assets": []
+              }
+            ],
+            "children": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "sem numeração, ordem natural e acentos",
+      "options": {
+        "structure": "flat",
+        "numbering": "none"
+      },
+      "in": {
+        "f": [
+          "Aula 10.mp4",
+          "aula 2.mp4",
+          "Água.mp4",
+          "Aula 1.mp4",
+          "Zebra.mp4"
+        ]
+      },
+      "out": {
+        "structure": "flat",
+        "lessons": [
+          {
+            "rel": "Água.mp4",
+            "title": "Água",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "Aula 1.mp4",
+            "title": "Aula 1",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "aula 2.mp4",
+            "title": "aula 2",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "Aula 10.mp4",
+            "title": "Aula 10",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "Zebra.mp4",
+            "title": "Zebra",
+            "kind": "video",
+            "assets": []
+          }
+        ],
+        "modules": []
+      }
+    },
+    {
+      "name": "pasta vazia e pasta só com arquivos ignorados não viram módulo",
+      "options": {
+        "structure": "auto",
+        "numbering": "dot"
+      },
+      "in": {
+        "d": {
+          "Vazia": {},
+          "Só lixo": {
+            "f": [
+              "a.tmp"
+            ]
+          },
+          "Boa": {
+            "f": [
+              "1. A.mp4"
+            ]
+          }
+        }
+      },
+      "out": {
+        "structure": "modules",
+        "lessons": [],
+        "modules": [
+          {
+            "title": "Boa",
+            "rel": "Boa",
+            "lessons": [
+              {
+                "rel": "Boa/1. A.mp4",
+                "title": "A",
+                "kind": "video",
+                "assets": []
+              }
+            ],
+            "children": []
+          }
+        ]
+      }
+    }
+  ]
+}

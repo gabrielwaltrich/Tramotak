@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -20,10 +21,10 @@ class SyncVectorsTest {
         private val versions = mutableMapOf<Pair<String, String>, String>()
         private val deferredOps = mutableMapOf<Pair<String, String>, RemoteOp>()
 
-        override fun version(entity: String, key: String) = versions[entity to key]
-        override fun record(op: RemoteOp) { versions[op.e to op.k] = op.hlc }
-        override fun defer(op: RemoteOp) { deferredOps[op.e to op.k] = op }
-        override fun undefer(entity: String, key: String) { deferredOps.remove(entity to key) }
+        override suspend fun version(entity: String, key: String) = versions[entity to key]
+        override suspend fun record(op: RemoteOp) { versions[op.e to op.k] = op.hlc }
+        override suspend fun defer(op: RemoteOp) { deferredOps[op.e to op.k] = op }
+        override suspend fun undefer(entity: String, key: String) { deferredOps.remove(entity to key) }
 
         private fun lesson(ref: JsonObject?): Pair<String, String>? {
             val pair = (ref?.str("c") ?: return null) to (ref.str("r") ?: return null)
@@ -68,7 +69,7 @@ class SyncVectorsTest {
     }
 
     @Test
-    fun vetoresCompartilhadosComODesktop() {
+    fun vetoresCompartilhadosComODesktop() = runBlocking {
         val text = javaClass.classLoader!!.getResourceAsStream("notes-and-progress.json")!!.bufferedReader().readText()
         val vector = Json.parseToJsonElement(text).jsonObject
         val lessons = vector["seed"]!!.jsonObject["courses"]!!.jsonArray.flatMap { c ->
