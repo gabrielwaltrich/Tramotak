@@ -11,7 +11,7 @@ o banco local (Room) e o player entram nos próximos passos.
 
 ## Compilar
 
-Precisa de JDK 17 e do Android SDK (API 35). Sem Gradle wrapper no repositório: use o Gradle 8.10+ instalado.
+Precisa de JDK 17, Gradle 8.10+ e do Android SDK (API 35); crie `android/local.properties` com `sdk.dir=<caminho do SDK>`. Não há Gradle wrapper no repositório.
 
 ```bash
 gradle -p android testDebugUnitTest   # testes (JVM, sem aparelho)
