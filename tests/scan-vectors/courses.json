@@ -463,6 +463,314 @@
           }
         ]
       }
+    },
+    {
+      "name": "espaço não separável (NBSP) depois do prefixo e BOM no início",
+      "options": {
+        "structure": "auto",
+        "numbering": "dot"
+      },
+      "in": {
+        "f": [
+          "1. Introdução.mp4",
+          "2.  Conceitos.mp4",
+          "﻿3. Final.mp4",
+          " 4. Extra.mp4"
+        ]
+      },
+      "out": {
+        "structure": "flat",
+        "lessons": [
+          {
+            "rel": " 4. Extra.mp4",
+            "title": "Extra",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "1. Introdução.mp4",
+            "title": "Introdução",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "2.  Conceitos.mp4",
+            "title": "Conceitos",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "﻿3. Final.mp4",
+            "title": "Final",
+            "kind": "video",
+            "assets": []
+          }
+        ],
+        "modules": []
+      }
+    },
+    {
+      "name": "NBSP em prefixo com hífen",
+      "options": {
+        "structure": "auto",
+        "numbering": "dash"
+      },
+      "in": {
+        "f": [
+          "1 - Abertura.mp4",
+          "2 – Meio.mp4",
+          " 3 - Fim.mp4"
+        ]
+      },
+      "out": {
+        "structure": "flat",
+        "lessons": [
+          {
+            "rel": " 3 - Fim.mp4",
+            "title": "Fim",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "1 - Abertura.mp4",
+            "title": "Abertura",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "2 – Meio.mp4",
+            "title": "Meio",
+            "kind": "video",
+            "assets": []
+          }
+        ],
+        "modules": []
+      }
+    },
+    {
+      "name": "nomes de borda: ponto no final, ponto duplo, oculto, só extensão",
+      "options": {
+        "structure": "auto",
+        "numbering": "none"
+      },
+      "in": {
+        "f": [
+          "a.",
+          "..x",
+          "..x.mp4",
+          ".oculto.mp4",
+          "b..mp4",
+          ".mp4",
+          "c.MP4",
+          "d.Mp4"
+        ]
+      },
+      "out": {
+        "structure": "flat",
+        "lessons": [
+          {
+            "rel": "b..mp4",
+            "title": "b.",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "c.MP4",
+            "title": "c",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "d.Mp4",
+            "title": "d",
+            "kind": "video",
+            "assets": []
+          }
+        ],
+        "modules": []
+      }
+    },
+    {
+      "name": "maiúsculas, acentos e zeros à esquerda ordenam como o Intl.Collator",
+      "options": {
+        "structure": "auto",
+        "numbering": "dot"
+      },
+      "in": {
+        "f": [
+          "10. j.mp4",
+          "010. k.mp4",
+          "2. b.mp4",
+          "02. c.mp4",
+          "1. e.mp4",
+          "B.mp4",
+          "a.mp4",
+          "A.mp4",
+          "á.mp4",
+          "é.mp4",
+          "e.mp4",
+          "Zebra.mp4",
+          "ágora.mp4",
+          "aula 9.mp4",
+          "aula 10.mp4",
+          "aula 09.mp4"
+        ]
+      },
+      "out": {
+        "structure": "flat",
+        "lessons": [
+          {
+            "rel": "1. e.mp4",
+            "title": "e",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "2. b.mp4",
+            "title": "b",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "02. c.mp4",
+            "title": "c",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "10. j.mp4",
+            "title": "j",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "010. k.mp4",
+            "title": "k",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "a.mp4",
+            "title": "a",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "A.mp4",
+            "title": "A",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "á.mp4",
+            "title": "á",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "ágora.mp4",
+            "title": "ágora",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "aula 9.mp4",
+            "title": "aula 9",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "aula 09.mp4",
+            "title": "aula 09",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "aula 10.mp4",
+            "title": "aula 10",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "B.mp4",
+            "title": "B",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "é.mp4",
+            "title": "é",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "e.mp4",
+            "title": "e",
+            "kind": "video",
+            "assets": []
+          },
+          {
+            "rel": "Zebra.mp4",
+            "title": "Zebra",
+            "kind": "video",
+            "assets": []
+          }
+        ],
+        "modules": []
+      }
+    },
+    {
+      "name": "legendas com sufixo de idioma pt_BR / PT-br / en",
+      "options": {
+        "structure": "auto",
+        "numbering": "dot"
+      },
+      "in": {
+        "f": [
+          "1. Aula.mp4",
+          "1. Aula.pt_BR.srt",
+          "1. Aula.en.vtt",
+          "2. Outra.mp4",
+          "2. Outra.PT-br.srt",
+          "2. Outra.pt-br.srt",
+          "2. Outra.legenda.srt"
+        ]
+      },
+      "out": {
+        "structure": "flat",
+        "lessons": [
+          {
+            "rel": "1. Aula.mp4",
+            "title": "Aula",
+            "kind": "video",
+            "assets": [
+              {
+                "kind": "subtitle",
+                "rel": "1. Aula.en.vtt",
+                "lang": "en"
+              },
+              {
+                "kind": "subtitle",
+                "rel": "1. Aula.pt_BR.srt",
+                "lang": "pt-BR"
+              }
+            ]
+          },
+          {
+            "rel": "2. Outra.mp4",
+            "title": "Outra",
+            "kind": "video",
+            "assets": [
+              {
+                "kind": "subtitle",
+                "rel": "2. Outra.pt-br.srt",
+                "lang": "pt-br"
+              }
+            ]
+          }
+        ],
+        "modules": []
+      }
     }
   ]
 }

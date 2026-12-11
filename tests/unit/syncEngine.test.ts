@@ -110,7 +110,7 @@ describe('rodada de sincronização', () => {
     await syncA()
     drive.folders.get(deviceId(a))!.files.set(
       'log-9999999999999-0000-0000.jsonl',
-      'isso não é json\n' + JSON.stringify({ hlc: '1763500000000-0000-aaaa', e: 'note', k: 'a'.repeat(32), op: 'put', d: { lesson: { c: 'gdrive:abc12', r: 'a.mp4' }, body: 'boa', ts: null } }) + '\n{"cortado'
+      'isso não é json\n' + JSON.stringify({ hlc: '1740000000000-0000-aaaa', dev: deviceId(a), e: 'note', k: 'a'.repeat(32), op: 'put', d: { lesson: { c: 'gdrive:abc12', r: 'a.mp4' }, body: 'boa', ts: null } }) + '\n{"cortado'
     )
     expect((await syncB()).pulled).toBe(1)
     expect(all(b, 'SELECT body_md FROM notes')).toEqual([{ body_md: 'boa' }])

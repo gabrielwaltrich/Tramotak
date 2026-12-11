@@ -1,0 +1,4 @@
+b08ca6c969eeeda4a63650a73841d5773a440d0ec5cb0d5bca71802e4ef826e7  tests/sync-vectors/flashcards.json
+de7e26eacae50d4d5189be6fcf64c4d7614d1ec78bc9f00075494a31d5a7eca8  tests/sync-vectors/hardening.json
+fb362427f18b978474664bfe0dea8c8e7306c667eceda045795c8a8ac7792ac2  tests/sync-vectors/notes-and-progress.json
+243bc1a717fbb350e9d1d5caaa3f0473189b499de4ae38dcfe95d12df32fbb34  tests/scan-vectors/courses.json

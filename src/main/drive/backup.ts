@@ -1,5 +1,5 @@
 import { mkdirSync, rmSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -19,7 +19,7 @@ const totalChanges = (db: Database) => (db.prepare('SELECT total_changes() AS n'
 
 /**
  * Backup automático na pasta "Tramotak Backups" do Google Drive. O banco é copiado primeiro para a pasta do app
- * (consistente) e só então enviado; os 7 automáticos mais novos ficam, os outros vão para a lixeira do Drive.
+ * (consistente) e só então enviado; os 7 automáticos mais novos ficam, os outros vão para a lixeira do Drive (recuperáveis por 30 dias).
  */
 export class DriveBackup {
   private running: Promise<DriveBackupStatus> | null = null
@@ -85,10 +85,11 @@ export class DriveBackup {
     const local = join(this.options.tmpDir, file)
     try {
       mkdirSync(this.options.tmpDir, { recursive: true })
-      createBackup(this.options.db, local)
+      const { bytes } = createBackup(this.options.db, local, { forUpload: true })
+      if (bytes === 0) throw new Error('O backup gerado está vazio; nada foi enviado ao Drive.')
       const folder = await this.folderId()
-      await this.options.client.upload(file, folder, await readFile(local))
-      await this.prune(folder).catch((error) => console.error('Limpeza do backup no Drive falhou:', error))
+      const id = await this.options.client.uploadFile(file, folder, local)
+      await this.prune(folder, id).catch((error) => console.error('Limpeza do backup no Drive falhou:', error))
       this.baseline = totalChanges(this.options.db)
       return this.save({ ...this.status(), enabled: true, lastAt: nowSec, lastFile: file, error: null, errorAt: null, failingSince: null })
     } catch (error) {
@@ -99,9 +100,13 @@ export class DriveBackup {
     }
   }
 
-  private async prune(folder: string): Promise<void> {
-    const autos = (await this.options.client.backups(folder)).filter((b) => AUTO_NAME.test(b.name)).sort((a, b) => b.name.localeCompare(a.name))
-    for (const old of autos.slice(FOLDER_KEEP)) await this.options.client.remove(old.id)
+  /** Só poda depois de conferir que o backup novo está no Drive e não está vazio; os antigos vão para a lixeira. */
+  private async prune(folder: string, newId: string): Promise<void> {
+    const all = await this.options.client.backups(folder)
+    const fresh = all.find((b) => b.id === newId)
+    if (!fresh || fresh.bytes <= 0) return
+    const autos = all.filter((b) => AUTO_NAME.test(b.name)).sort((a, b) => b.modifiedAt - a.modifiedAt || b.name.localeCompare(a.name))
+    for (const old of autos.slice(FOLDER_KEEP)) await this.options.client.trash(old.id)
   }
 
   async list(): Promise<DriveBackupEntry[]> {
@@ -112,10 +117,15 @@ export class DriveBackup {
   async download(id: string): Promise<string> {
     if (!(await this.list()).some((b) => b.id === id)) throw new Error('Backup não encontrado no Drive')
     mkdirSync(this.options.tmpDir, { recursive: true })
-    const dest = join(this.options.tmpDir, 'do-drive.db')
+    // Nome único por download: dois em paralelo (inspecionar e restaurar) não se sobrepõem.
+    const dest = join(this.options.tmpDir, `do-drive-${id.replace(/[^\w-]/g, '_')}-${randomBytes(4).toString('hex')}.db`)
     const response = await this.options.client.media(id)
-    await writeFile(dest, '')
-    await pipeline(Readable.fromWeb(response.body as never), createWriteStream(dest))
+    try {
+      await pipeline(Readable.fromWeb(response.body as never), createWriteStream(dest))
+    } catch (error) {
+      rmSync(dest, { force: true })
+      throw error
+    }
     return dest
   }
 }

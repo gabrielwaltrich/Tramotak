@@ -37,7 +37,7 @@ class HlcTest {
 
     @Test
     fun oQueVemDepoisDeVerOutroOrdenaDepoisMesmoComHoraErrada() {
-        val fast = HlcClock("aaaa", null) { 9_000_000_000_000 }
+        val fast = HlcClock("aaaa", null) { 1_000_000_000_000 + 3 * 3_600_000 } // adiantado algumas horas
         val slow = HlcClock("bbbb", null) { 1_000_000_000_000 }
         val fromFast = fast.tick()
         slow.observe(fromFast)
@@ -48,5 +48,25 @@ class HlcTest {
     fun contadorEsgotadoAvancaUmMilissegundo() {
         val clock = HlcClock("aaaa", HlcText.format(Hlc(7000, 0xffff, "aaaa"))) { 7000 }
         assertEquals("0000000007001-0000-aaaa", clock.tick())
+    }
+
+    @Test
+    fun carimboNoFuturoNaoAdiantaORelogio() {
+        val clock = HlcClock("aaaa", null) { 1_763_500_000_000 }
+        clock.tick()
+        val before = clock.current()
+        clock.observe("9999999999999-0000-bbbb")
+        clock.observe("1795036000000-0000-bbbb") // 1 ano à frente
+        assertEquals(before, clock.current())
+        assertTrue(!HlcText.isPlausible("9999999999999-0000-bbbb", 1_763_500_000_000))
+        assertTrue(!HlcText.isPlausible("lixo", 1_763_500_000_000))
+        clock.observe(HlcText.format(Hlc(1_763_500_000_000 + 3_600_000, 0, "bbbb"))) // 1 h à frente vale
+        assertTrue(clock.current() > before)
+    }
+
+    @Test
+    fun relogioJaEnvenenadoNoDiscoEDescartado() {
+        val clock = HlcClock("aaaa", "9999999999999-0002-aaaa") { 1_763_500_000_000 }
+        assertTrue(clock.tick().startsWith("1763500000000"))
     }
 }

@@ -28,6 +28,22 @@ jobs:
       - run: npm test
       - run: npx electron-vite build
 
+  contrato:
+    name: Contrato desktop ↔ Android (vetores)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run tests/unit/syncVectors.test.ts tests/unit/scanVectors.test.ts
+      # Os vetores são lidos direto de tests/ pelo Android (sourceSets do build.gradle.kts). Mudar um vetor exige regravar
+      # android/contract.sha256 (scripts/update-contract-hash.sh); esse arquivo fica em android/, então o workflow do Android roda.
+      - name: Vetores iguais aos que o Android validou
+        run: LC_ALL=C sha256sum tests/sync-vectors/*.json tests/scan-vectors/*.json | diff - android/contract.sha256
+
   e2e:
     name: E2E (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

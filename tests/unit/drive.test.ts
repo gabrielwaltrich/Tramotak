@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, type Database } from '../../src/main/db/database'
@@ -77,7 +78,7 @@ describe('curso no Drive', () => {
 
     const lesson = db.prepare("SELECT id FROM lessons WHERE rel_path = '1. Introdução/1. Boas-vindas.mp4'").get() as { id: number }
     expect(remoteFileOfLesson(db, lesson.id)).toMatchObject({ fileId: 'a', courseId: id })
-    expect(lessonOriginalPath(db, lesson.id)).toMatch(/tramotak-drive-test\/a\.mp4$/)
+    expect(lessonOriginalPath(db, lesson.id)).toMatch(/tramotak-drive-test\/a-[0-9a-f]{8}\.mp4$/)
 
     const asset = db.prepare("SELECT id FROM lesson_assets WHERE rel_path LIKE '%.srt'").get() as { id: number }
     expect(remoteFileOfAsset(db, asset.id)).toMatchObject({ fileId: 'a-sub' })
@@ -101,16 +102,17 @@ describe('backup no Drive', () => {
     const uploaded: string[] = []
     const removed: string[] = []
     const existing = Array.from({ length: 8 }, (_, i) => ({ id: `old${i}`, name: `Tramotak-auto-2020-01-0${i + 1}-0900.db`, bytes: 1, modifiedAt: i }))
+    existing.push({ id: 'novo', name: 'Tramotak-auto-2024-05-03-1030.db', bytes: 10, modifiedAt: 99 })
     const client = {
       ensureFolder: async () => 'pasta',
-      upload: async (name: string, parent: string, data: Uint8Array) => {
+      uploadFile: async (name: string, parent: string, path: string) => {
         expect(parent).toBe('pasta')
-        expect(data.length).toBeGreaterThan(0)
+        expect(statSync(path).size).toBeGreaterThan(0)
         uploaded.push(name)
         return 'novo'
       },
       backups: async () => existing,
-      remove: async (id: string) => void removed.push(id)
+      trash: async (id: string) => void removed.push(id)
     } as unknown as DriveClient
     const { mkdtempSync } = await import('node:fs')
     const { tmpdir } = await import('node:os')
@@ -123,7 +125,7 @@ describe('backup no Drive', () => {
     const status = await backup.run()
     expect(status).toMatchObject({ enabled: true, error: null, lastFile: 'Tramotak-auto-2024-05-03-1030.db' })
     expect(uploaded).toEqual(['Tramotak-auto-2024-05-03-1030.db'])
-    expect(removed).toEqual(['old0']) // 8 listados, ficam os 7 de nome mais novo
+    expect(removed.sort()).toEqual(['old0', 'old1']) // 9 no Drive (com o novo): ficam os 7 mais novos por data
     expect(backup.due()).toBe(false)
   })
 

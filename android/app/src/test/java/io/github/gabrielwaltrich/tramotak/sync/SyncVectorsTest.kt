@@ -68,25 +68,33 @@ class SyncVectorsTest {
         }
     }
 
+    /** Vetores que exigem entidades que o Android ainda não aplica (`requires`) só são guardados, não avaliados. */
+    private val files = listOf("notes-and-progress.json", "hardening.json", "flashcards.json")
+
     @Test
     fun vetoresCompartilhadosComODesktop() = runBlocking {
-        val text = javaClass.classLoader!!.getResourceAsStream("notes-and-progress.json")!!.bufferedReader().readText()
-        val vector = Json.parseToJsonElement(text).jsonObject
-        val lessons = vector["seed"]!!.jsonObject["courses"]!!.jsonArray.flatMap { c ->
-            c.jsonObject["lessons"]!!.jsonArray.map { c.jsonObject["root"]!!.jsonPrimitive.content to it.jsonPrimitive.content }
-        }.toSet()
+        for (file in files) {
+            val text = javaClass.classLoader!!.getResourceAsStream(file)!!.bufferedReader().readText()
+            val vector = Json.parseToJsonElement(text).jsonObject
+            if (vector.containsKey("requires")) continue
+            val now = vector["now"]?.jsonPrimitive?.content?.toLong()
+            val lessons = vector["seed"]!!.jsonObject["courses"]!!.jsonArray.flatMap { c ->
+                c.jsonObject["lessons"]!!.jsonArray.map { c.jsonObject["root"]!!.jsonPrimitive.content to it.jsonPrimitive.content }
+            }.toSet()
 
-        for (scenario in vector["scenarios"]!!.jsonArray.map { it.jsonObject }) {
-            val ops = scenario["ops"]!!.jsonArray.map { OpsJson.parseOp(it.toString())!! }
-            val want = scenario["expect"]!!.jsonObject
-            for (order in listOf(ops, ops.reversed())) {
-                val store = MemoryStore(lessons)
-                val applier = SyncApplier(store, store.appliers)
-                applier.apply(order)
-                applier.apply(order) // repetir não muda nada
-                val name = scenario["name"]!!.jsonPrimitive.content
-                want["notes"]?.let { assertEquals(name, expected(it.jsonArray), store.notes.values.map { n -> n.mapValues { (_, v) -> normalize(v) } }) }
-                want["lesson_progress"]?.let { assertEquals(name, expected(it.jsonArray), store.progress.values.map { n -> n.mapValues { (_, v) -> normalize(v) } }) }
+            for (scenario in vector["scenarios"]!!.jsonArray.map { it.jsonObject }) {
+                val ops = scenario["ops"]!!.jsonArray.map { OpsJson.parseOp(it.toString())!! }
+                val want = scenario["expect"]!!.jsonObject
+                val name = "$file: ${scenario["name"]!!.jsonPrimitive.content}"
+                for (order in listOf(ops, ops.reversed())) {
+                    val store = MemoryStore(lessons)
+                    val applier = if (now == null) SyncApplier(store, store.appliers) else SyncApplier(store, store.appliers, now = { now })
+                    val first = applier.apply(order)
+                    applier.apply(order) // repetir não muda nada
+                    want["rejected"]?.let { assertEquals(name, it.jsonPrimitive.content.toInt(), first.rejected) }
+                    want["notes"]?.let { assertEquals(name, expected(it.jsonArray), store.notes.values.map { n -> n.mapValues { (_, v) -> normalize(v) } }) }
+                    want["lesson_progress"]?.let { assertEquals(name, expected(it.jsonArray), store.progress.values.map { n -> n.mapValues { (_, v) -> normalize(v) } }) }
+                }
             }
         }
     }

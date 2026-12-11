@@ -9,6 +9,8 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
+data class CourseCount(val courseId: String, val n: Int)
+
 @Dao
 interface LibraryDao {
     @Query("SELECT * FROM courses ORDER BY COALESCE(lastOpenedAt, addedAt) DESC")
@@ -32,6 +34,9 @@ interface LibraryDao {
     @Query("SELECT COUNT(*) FROM lessons WHERE courseId = :course")
     fun lessonCount(course: String): Flow<Int>
 
+    @Query("SELECT courseId, COUNT(*) AS n FROM lessons GROUP BY courseId")
+    fun lessonCounts(): Flow<List<CourseCount>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putCourse(course: CourseEntity)
 
@@ -53,6 +58,9 @@ interface LibraryDao {
     @Query("DELETE FROM assets WHERE courseId = :course")
     suspend fun clearAssets(course: String)
 
+    @Query("UPDATE courses SET coverPath = :path WHERE rootId = :id")
+    suspend fun setCoverPath(id: String, path: String?)
+
     @Query("UPDATE courses SET lastOpenedAt = :at WHERE rootId = :id")
     suspend fun touch(id: String, at: Long)
 
@@ -67,17 +75,6 @@ interface LibraryDao {
 
     @Query("DELETE FROM notes WHERE courseId = :id")
     suspend fun deleteNotes(id: String)
-
-    /** Troca módulos, aulas e anexos do curso pelo resultado de um novo scan. Progresso e anotações ficam (chaveados por caminho). */
-    @Transaction
-    suspend fun replaceTree(course: CourseEntity, modules: List<Pair<ModuleEntity, Int>>, lessons: List<LessonEntity>, assets: List<AssetEntity>) {
-        putCourse(course)
-        clearAssets(course.rootId)
-        clearLessons(course.rootId)
-        clearModules(course.rootId)
-        putLessons(lessons)
-        putAssets(assets)
-    }
 
     @Transaction
     suspend fun deleteCourse(id: String) {
@@ -94,6 +91,9 @@ interface LibraryDao {
 interface StudyDao {
     @Query("SELECT * FROM progress WHERE courseId = :course")
     fun progressOfCourse(course: String): Flow<List<ProgressEntity>>
+
+    @Query("SELECT * FROM progress WHERE completedAt IS NOT NULL")
+    fun allCompleted(): Flow<List<ProgressEntity>>
 
     @Query("SELECT * FROM progress WHERE courseId = :course AND lessonRel = :rel")
     suspend fun progress(course: String, rel: String): ProgressEntity?
@@ -115,6 +115,9 @@ interface StudyDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putNote(note: NoteEntity)
+
+    @Query("SELECT syncId FROM notes WHERE courseId = :course")
+    suspend fun noteIdsOfCourse(course: String): List<String>
 
     @Query("DELETE FROM notes WHERE syncId = :id")
     suspend fun deleteNote(id: String)
@@ -159,16 +162,91 @@ interface SyncDao {
     suspend fun putKv(entry: KvEntity)
 }
 
+@Dao
+interface FlashDao {
+    @Query("SELECT * FROM decks ORDER BY createdAt")
+    fun decks(): Flow<List<DeckEntity>>
+
+    @Query("SELECT * FROM decks WHERE id = :id")
+    suspend fun deck(id: String): DeckEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putDeck(deck: DeckEntity)
+
+    @Query("""SELECT deckId, COUNT(*) AS total,
+        SUM(CASE WHEN state = 'new' THEN 1 ELSE 0 END) AS fresh,
+        SUM(CASE WHEN state != 'new' AND due <= :now THEN 1 ELSE 0 END) AS due
+        FROM cards GROUP BY deckId""")
+    fun counts(now: Long): Flow<List<DeckCounts>>
+
+    @Query("SELECT COUNT(*) FROM cards WHERE state != 'new' AND due <= :now")
+    fun dueTotal(now: Long): Flow<Int>
+
+    @Query("SELECT * FROM cards WHERE deckId = :deck ORDER BY createdAt DESC")
+    fun cardsOf(deck: String): Flow<List<CardEntity>>
+
+    @Query("SELECT * FROM cards WHERE deckId = :deck")
+    suspend fun cardsOfSnapshot(deck: String): List<CardEntity>
+
+    @Query("SELECT * FROM cards WHERE deckId = :deck AND state != 'new' AND due <= :now ORDER BY due LIMIT :limit")
+    suspend fun dueCards(deck: String, now: Long, limit: Int): List<CardEntity>
+
+    @Query("SELECT * FROM cards WHERE deckId = :deck AND state = 'new' ORDER BY createdAt LIMIT :limit")
+    suspend fun newCards(deck: String, limit: Int): List<CardEntity>
+
+    @Query("SELECT COUNT(*) FROM reviews r JOIN cards c ON c.id = r.cardId WHERE c.deckId = :deck AND r.stateBefore = 'new' AND r.reviewedAt >= :since")
+    suspend fun newStudiedSince(deck: String, since: Long): Int
+
+    @Query("SELECT COUNT(*) FROM reviews r JOIN cards c ON c.id = r.cardId WHERE c.deckId = :deck AND r.stateBefore != 'new' AND r.reviewedAt >= :since")
+    suspend fun reviewedSince(deck: String, since: Long): Int
+
+    @Query("SELECT * FROM cards WHERE id = :id")
+    suspend fun card(id: String): CardEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putCard(card: CardEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putReview(review: ReviewEntity)
+
+    @Query("DELETE FROM cards WHERE id = :id")
+    suspend fun deleteCard(id: String)
+
+    @Query("DELETE FROM reviews WHERE cardId = :id")
+    suspend fun deleteReviewsOfCard(id: String)
+
+    @Query("DELETE FROM cards WHERE deckId = :deck")
+    suspend fun deleteCardsOfDeck(deck: String)
+
+    @Query("DELETE FROM decks WHERE id = :id")
+    suspend fun deleteDeckRow(id: String)
+
+    @Query("SELECT COUNT(*) FROM reviews WHERE reviewedAt >= :since")
+    fun reviewsSince(since: Long): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM reviews WHERE reviewedAt >= :since")
+    suspend fun reviewsSinceNow(since: Long): Int
+}
+
 @Database(
     entities = [
         CourseEntity::class, ModuleEntity::class, LessonEntity::class, AssetEntity::class, ProgressEntity::class, NoteEntity::class,
         SyncLogEntity::class, SyncDeferredEntity::class, SyncCursorEntity::class, KvEntity::class,
+        DeckEntity::class, CardEntity::class, ReviewEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     abstract fun study(): StudyDao
     abstract fun sync(): SyncDao
+    abstract fun flash(): FlashDao
+}
+
+/** v1 → v2: capa personalizada do curso (issue M2). Só acrescenta uma coluna: dados existentes ficam intactos. */
+val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE courses ADD COLUMN coverPath TEXT")
+    }
 }

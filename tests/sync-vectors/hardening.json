@@ -1,0 +1,24 @@
+{
+  "description": "Relógio no futuro e carimbo malformado são recusados (a operação é ignorada, o relógio não salta); o resto da sequência vale. `now` é o relógio do aparelho que aplica.",
+  "now": 1763500000000,
+  "seed": { "courses": [{ "root": "gdrive:abc12", "lessons": ["Mod/a.mp4"] }] },
+  "scenarios": [
+    {
+      "name": "future-clock: operação 1 ano no futuro é ignorada",
+      "ops": [
+        { "e": "note", "k": "33333333333333333333333333333333", "op": "put", "hlc": "1763500001000-0000-aaaa", "d": { "lesson": { "c": "gdrive:abc12", "r": "Mod/a.mp4" }, "ts": 1, "body": "valida", "page": null, "asset": null, "created": 1, "updated": 1 } },
+        { "e": "note", "k": "33333333333333333333333333333333", "op": "put", "hlc": "1795036000000-0000-bbbb", "d": { "lesson": { "c": "gdrive:abc12", "r": "Mod/a.mp4" }, "ts": 1, "body": "futuro", "page": null, "asset": null, "created": 1, "updated": 2 } },
+        { "e": "note", "k": "44444444444444444444444444444444", "op": "put", "hlc": "lixo", "d": { "lesson": { "c": "gdrive:abc12", "r": "Mod/a.mp4" }, "ts": 2, "body": "malformada", "page": null, "asset": null, "created": 1, "updated": 1 } },
+        { "e": "note", "k": "55555555555555555555555555555555", "op": "del", "hlc": "9999999999999-0000-bbbb", "d": null }
+      ],
+      "expect": { "notes": [{ "sync_id": "33333333333333333333333333333333", "body_md": "valida", "timestamp_sec": 1 }], "rejected": 3 }
+    },
+    {
+      "name": "até 24 h à frente ainda vale",
+      "ops": [
+        { "e": "note", "k": "66666666666666666666666666666666", "op": "put", "hlc": "1763560000000-0000-aaaa", "d": { "lesson": { "c": "gdrive:abc12", "r": "Mod/a.mp4" }, "ts": 1, "body": "quase agora", "page": null, "asset": null, "created": 1, "updated": 1 } }
+      ],
+      "expect": { "notes": [{ "sync_id": "66666666666666666666666666666666", "body_md": "quase agora", "timestamp_sec": 1 }], "rejected": 0 }
+    }
+  ]
+}

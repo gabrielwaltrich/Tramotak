@@ -14,6 +14,11 @@ export function setSecret(db: Database, name: string, value: string | null): voi
   if (!safeStorage.isEncryptionAvailable()) {
     throw new Error('O cofre de senhas do sistema não está disponível; não é possível guardar a chave com segurança.')
   }
+  // No Linux sem GNOME Keyring/KWallet o Electron cai no `basic_text` (chave fixa): "cifra" só de fachada.
+  const backend = safeStorage.getSelectedStorageBackend?.()
+  if (backend === 'basic_text' || backend === 'unknown') {
+    throw new Error('Nenhum chaveiro do sistema foi encontrado (GNOME Keyring ou KWallet); instale e inicie um para guardar chaves e tokens com segurança.')
+  }
   setInternal(db, `secret.${name}`, safeStorage.encryptString(value.trim()).toString('base64'))
 }
 

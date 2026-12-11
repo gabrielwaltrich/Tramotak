@@ -12,6 +12,7 @@ appauth = "0.11.1"
 room = "2.6.1"
 ksp = "2.0.21-1.0.28"
 media3 = "1.5.1"
+work = "2.10.0"
 robolectric = "4.14.1"
 androidxTest = "1.6.1"
 
@@ -32,6 +33,7 @@ androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "
 androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
+androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 media3-ui = { module = "androidx.media3:media3-ui", version.ref = "media3" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTest" }

@@ -46,12 +46,15 @@ class DriveSyncTransport(private val api: DriveApi, private val savedFolder: Sav
             val metaFile = files.firstOrNull { it.name == "meta.json" } ?: continue
             val meta = runCatching { Json.parseToJsonElement(api.readText(metaFile.id)).jsonObject }.getOrNull() ?: continue
             val device = meta["device"]?.jsonPrimitive?.contentOrNull ?: continue
-            if (device == self) continue
+            if (device == self || !Regex("^[0-9a-f]{32}$").matches(device)) continue
+            // Protocolo fora da faixa: pasta de terceiros ou estragada.
+            val protocol = if (meta.containsKey("protocol")) meta["protocol"]?.jsonPrimitive?.intOrNull ?: continue else 1
+            if (protocol !in 1..1000) continue
             out += Peer(
                 deviceId = device,
-                nickname = meta["nickname"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                protocol = meta["protocol"]?.jsonPrimitive?.intOrNull ?: 1,
-                files = files.filter { Regex("^log-.+\\.jsonl$").matches(it.name) }.map { PeerFile(it.id, it.name) },
+                nickname = meta["nickname"]?.jsonPrimitive?.contentOrNull.orEmpty().take(40),
+                protocol = protocol,
+                files = files.filter { Regex("^(log|snapshot)-.+\\.jsonl$").matches(it.name) }.map { PeerFile(it.id, it.name, it.size) },
             )
         }
         return out

@@ -4,6 +4,7 @@ import type { Peer, PeerFile, SyncTransport } from './engine'
 /** Prefixo das pastas de sincronização; cada dispositivo cria a sua: `Tramotak Sync · <id curto>`. */
 export const SYNC_FOLDER_PREFIX = 'Tramotak Sync · '
 
+const isSyncFile = (f: { name: string }) => /^(log|snapshot)-.+\.jsonl$/.test(f.name)
 const folderName = (deviceId: string) => `${SYNC_FOLDER_PREFIX}${deviceId.slice(0, 8)}`
 
 /**
@@ -37,6 +38,8 @@ export class DriveSyncTransport implements SyncTransport {
     const peers: Peer[] = []
     for (const folder of await this.client.foldersNamed(SYNC_FOLDER_PREFIX)) {
       if (folder.id === own) continue
+      // Pasta compartilhada por outra pessoa não é um dispositivo deste usuário (docs/SYNC.md §7). `ownedByMe` vem da listagem do Drive.
+      if ((folder as { ownedByMe?: boolean }).ownedByMe === false) continue
       const files = await this.client.files(folder.id)
       const metaFile = files.find((f) => f.name === 'meta.json')
       if (!metaFile) continue
@@ -46,12 +49,14 @@ export class DriveSyncTransport implements SyncTransport {
       } catch {
         continue
       }
-      if (!meta.device || meta.device === self) continue
+      if (typeof meta.device !== 'string' || !/^[0-9a-f]{32}$/.test(meta.device) || meta.device === self) continue
+      const protocol = meta.protocol === undefined ? 1 : meta.protocol
+      if (typeof protocol !== 'number' || !Number.isInteger(protocol) || protocol < 1 || protocol > 1000) continue
       peers.push({
         deviceId: meta.device,
-        nickname: meta.nickname ?? '',
-        protocol: typeof meta.protocol === 'number' ? meta.protocol : 1,
-        files: files.filter((f) => /^log-.+\.jsonl$/.test(f.name)).map((f): PeerFile => ({ id: f.id, name: f.name }))
+        nickname: typeof meta.nickname === 'string' ? meta.nickname.slice(0, 40) : '',
+        protocol,
+        files: files.filter(isSyncFile).map((f): PeerFile => ({ id: f.id, name: f.name, size: f.size }))
       })
     }
     return peers
@@ -63,5 +68,14 @@ export class DriveSyncTransport implements SyncTransport {
 
   async writeLog(self: string, name: string, content: string): Promise<void> {
     await this.client.upload(name, await this.ownFolder(self), Buffer.from(content))
+  }
+
+  async ownFiles(self: string): Promise<PeerFile[]> {
+    const files = await this.client.files(await this.ownFolder(self))
+    return files.filter(isSyncFile).map((f): PeerFile => ({ id: f.id, name: f.name, size: f.size }))
+  }
+
+  deleteFile(_self: string, file: PeerFile): Promise<void> {
+    return this.client.remove(file.id)
   }
 }

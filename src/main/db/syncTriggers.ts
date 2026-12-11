@@ -26,11 +26,13 @@ const PROGRESS_KEY = "c.root_path || '|' || l.rel_path"
 const PROGRESS_DATA = "json_object('c', c.root_path, 'r', l.rel_path, 'pos', p.position_sec, 'dur', p.duration_sec, 'done', p.completed_at, 'fav', p.favorite, 'last', p.last_watched_at)"
 const PROGRESS_FROM = 'lesson_progress p JOIN lessons l ON l.id = p.lesson_id JOIN courses c ON c.id = l.course_id'
 const DECK_DATA = "json_object('title', d.title, 'description', d.description, 'course', (SELECT c.root_path FROM courses c WHERE c.id = d.course_id AND c.root_path LIKE 'gdrive:%'), 'options', d.options_json, 'created', d.created_at, 'updated', d.updated_at)"
-const CARD_DATA = `json_object('deck', dk.sync_id, 'front', cd.front, 'back', cd.back, 'lesson', json(${lessonRef('cd.lesson_id')}), 'ts', cd.timestamp_sec, 'created', cd.created_at, 'updated', cd.updated_at)`
+const CARD_DATA_V1 = `json_object('deck', dk.sync_id, 'front', cd.front, 'back', cd.back, 'lesson', json(${lessonRef('cd.lesson_id')}), 'ts', cd.timestamp_sec, 'created', cd.created_at, 'updated', cd.updated_at)`
+/** A partir da migração 20 a carta leva também o ponto de partida do agendamento (`base`, docs/SYNC.md §5). */
+const CARD_DATA = `json_object('deck', dk.sync_id, 'front', cd.front, 'back', cd.back, 'lesson', json(${lessonRef('cd.lesson_id')}), 'ts', cd.timestamp_sec, 'created', cd.created_at, 'updated', cd.updated_at, 'base', json(cd.sched_base_json))`
 const CARD_FROM = 'cards cd JOIN decks dk ON dk.id = cd.deck_id'
-const REVIEW_DATA = "json_object('card', cd.sync_id, 'at', r.reviewed_at, 'rating', r.rating, 'stateBefore', r.state_before, 'intervalBefore', r.interval_before, 'intervalAfter', r.interval_after, 'easeAfter', r.ease_after, 'stabilityAfter', r.stability_after, 'difficultyAfter', r.difficulty_after, 'ms', r.duration_ms)"
-const REVIEW_FROM = 'reviews r JOIN cards cd ON cd.id = r.card_id'
-const SESSION_DATA = `json_object('lesson', json(${lessonRef('s.lesson_id')}), 'start', s.started_at, 'end', s.ended_at, 'seconds', s.seconds, 'source', s.source)`
+export const REVIEW_DATA = "json_object('card', cd.sync_id, 'at', r.reviewed_at, 'rating', r.rating, 'stateBefore', r.state_before, 'intervalBefore', r.interval_before, 'intervalAfter', r.interval_after, 'easeAfter', r.ease_after, 'stabilityAfter', r.stability_after, 'difficultyAfter', r.difficulty_after, 'ms', r.duration_ms)"
+export const REVIEW_FROM = 'reviews r JOIN cards cd ON cd.id = r.card_id'
+export const SESSION_DATA = `json_object('lesson', json(${lessonRef('s.lesson_id')}), 'start', s.started_at, 'end', s.ended_at, 'seconds', s.seconds, 'source', s.source)`
 
 const put = (entity: string, key: string, data: string, from: string, where: string) =>
   `INSERT INTO sync_log (e, k, op, hlc, d) SELECT '${entity}', ${key}, 'put', sync_hlc(), ${data} FROM ${from} WHERE ${where} AND sync_applying() = 0
@@ -117,10 +119,10 @@ export const SYNC_TRIGGERS_SQL = `
   -- Cartas: só o conteúdo. O agendamento (FSRS) é recalculado das revisões de cada lado.
   CREATE TRIGGER sync_card_ai AFTER INSERT ON cards BEGIN
     ${assignId('cards')}
-    ${cardPut()}
+    ${cardPut(CARD_DATA_V1)}
   END;
   CREATE TRIGGER sync_card_au AFTER UPDATE OF deck_id, front, back, lesson_id, timestamp_sec ON cards BEGIN
-    ${cardPut()}
+    ${cardPut(CARD_DATA_V1)}
   END;
   CREATE TRIGGER sync_card_ad AFTER DELETE ON cards BEGIN
     ${del('card', 'OLD.sync_id')}
@@ -149,9 +151,26 @@ function deckPut(): string {
   return put('deck', 'd.sync_id', DECK_DATA, 'decks d', 'd.id = NEW.id AND d.sync_id IS NOT NULL')
 }
 
-function cardPut(): string {
-  return put('card', 'cd.sync_id', CARD_DATA, CARD_FROM, 'cd.id = NEW.id AND cd.sync_id IS NOT NULL')
+function cardPut(data: string): string {
+  return put('card', 'cd.sync_id', data, CARD_FROM, 'cd.id = NEW.id AND cd.sync_id IS NOT NULL')
 }
+
+/**
+ * Migração 20: a carta ganha `sched_base_json` (agendamento de partida, para cartas cujo estado não é explicado pelas
+ * revisões, como as de um pacote importado) e os gatilhos de carta passam a enviá-lo no `put`.
+ */
+export const SYNC_CARD_BASE_SQL = `
+  ALTER TABLE cards ADD COLUMN sched_base_json TEXT;
+  DROP TRIGGER sync_card_ai;
+  DROP TRIGGER sync_card_au;
+  CREATE TRIGGER sync_card_ai AFTER INSERT ON cards BEGIN
+    ${assignId('cards')}
+    ${cardPut(CARD_DATA)}
+  END;
+  CREATE TRIGGER sync_card_au AFTER UPDATE OF deck_id, front, back, lesson_id, timestamp_sec ON cards BEGIN
+    ${cardPut(CARD_DATA)}
+  END;
+`
 
 /**
  * Carga inicial: dados que já existiam antes de ligar a sincronização não passaram pelos gatilhos. Cada linha ganha
@@ -170,3 +189,13 @@ export const SYNC_SEED_SQL = [
   seed('lesson_progress', PROGRESS_KEY, PROGRESS_DATA, PROGRESS_FROM, DRIVE, 'p.last_watched_at'),
   seed('study_session', 's.sync_id', SESSION_DATA, 'study_sessions s', '1', 's.ended_at')
 ].join('\n')
+
+/**
+ * Imutáveis (revisões, sessões) guardam só o carimbo em `sync_log` depois de enviados; este SQL devolve o conteúdo a
+ * partir das tabelas próprias (para reenviar o estado todo, ex.: depois de restaurar um backup) e descarta o que não existe mais.
+ */
+export const SYNC_REHYDRATE_SQL = `
+  UPDATE sync_log SET d = (SELECT ${REVIEW_DATA} FROM ${REVIEW_FROM} WHERE r.sync_id = sync_log.k) WHERE e = 'review' AND op = 'put' AND d IS NULL;
+  UPDATE sync_log SET d = (SELECT ${SESSION_DATA} FROM study_sessions s WHERE s.sync_id = sync_log.k) WHERE e = 'study_session' AND op = 'put' AND d IS NULL;
+  DELETE FROM sync_log WHERE op = 'put' AND d IS NULL;
+`

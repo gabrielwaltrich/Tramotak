@@ -1,3 +1,4 @@
+import { open, readFile, stat } from 'node:fs/promises'
 import type { DriveBackupEntry, DriveFolderEntry, DriveRoot } from '@shared/drive'
 import type { DriveAuth } from './auth'
 
@@ -55,25 +56,116 @@ function toFile(raw: RawFile): DriveFile {
   }
 }
 
+const DEFAULT_TIMEOUT_MS = 30_000
+const MAX_ATTEMPTS = 5
+const UPLOAD_TIMEOUT_MS = 120_000
+const MULTIPART_LIMIT = 5 * 1024 * 1024
+const UPLOAD_CHUNK = 8 * 1024 * 1024
+const BASE_DELAY_MS = 1000
+const MAX_DELAY_MS = 60_000
+/** Corpos em stream não podem ser reenviados: nesse caso não há nova tentativa. */
+const isStream = (body: unknown): boolean => typeof ReadableStream !== 'undefined' && body instanceof ReadableStream
+
+export interface RequestOptions {
+  /** Prazo de cada tentativa (padrão 30 s). */
+  timeoutMs?: number
+  /** `false` = uma única tentativa. */
+  retry?: boolean
+}
+
+/** Ajustes injetáveis (testes). */
+export interface ClientTuning {
+  timeoutMs?: number
+  maxAttempts?: number
+  sleep?: (ms: number) => Promise<void>
+  random?: () => number
+}
+
+function isTransient(error: unknown): boolean {
+  const name = (error as { name?: string })?.name
+  return name === 'TimeoutError' || name === 'AbortError' || error instanceof TypeError
+}
+
+function networkError(error: unknown, timeoutMs: number): Error {
+  const name = (error as { name?: string })?.name
+  if (name === 'TimeoutError' || name === 'AbortError') {
+    return new Error(`O Google Drive não respondeu em ${Math.round(timeoutMs / 1000)} s. Verifique a conexão e tente de novo.`, { cause: error })
+  }
+  if (error instanceof TypeError) return new Error('Sem conexão com o Google Drive. Verifique a internet e tente de novo.', { cause: error })
+  return error instanceof Error ? error : new Error(String(error))
+}
+
+async function shouldRetry(response: Response): Promise<boolean> {
+  if (response.status === 429 || (response.status >= 500 && response.status <= 504)) return true
+  if (response.status !== 403) return false
+  const body = (await response.clone().json().catch(() => null)) as { error?: { errors?: { reason?: string }[] } } | null
+  return /rateLimit|userRateLimit/i.test(body?.error?.errors?.[0]?.reason ?? '')
+}
+
+/** Espera exponencial com jitter; `Retry-After` (segundos ou data) manda quando existe. */
+function backoffMs(attempt: number, retryAfter: string | null, random: () => number): number {
+  if (retryAfter) {
+    const seconds = Number(retryAfter)
+    const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retryAfter) - Date.now()
+    if (Number.isFinite(ms)) return Math.min(Math.max(ms, 0), MAX_DELAY_MS)
+  }
+  return Math.min(BASE_DELAY_MS * 2 ** (attempt - 1) * (0.5 + random() / 2), MAX_DELAY_MS)
+}
+
 const q = (value: string) => `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
 
 export class DriveClient {
-  constructor(private readonly auth: DriveAuth) {}
+  constructor(
+    private readonly auth: DriveAuth,
+    private readonly tuning: ClientTuning = {}
+  ) {}
 
-  /** `fetch` com o token; tenta de novo uma vez se o Google disser que o token venceu. */
-  async request(url: string, init: RequestInit = {}): Promise<Response> {
+  /**
+   * `fetch` com o token. Tenta de novo uma vez se o Google disser que o token venceu e, com espera exponencial
+   * (e `Retry-After`), em 429, 5xx, 403 de limite de taxa e falhas de rede/timeout. Cada tentativa tem prazo.
+   */
+  async request(url: string, init: RequestInit = {}, options: RequestOptions = {}): Promise<Response> {
+    const timeoutMs = options.timeoutMs ?? this.tuning.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    const maxAttempts = options.retry === false || isStream(init.body) ? 1 : (this.tuning.maxAttempts ?? MAX_ATTEMPTS)
+    const sleep = this.tuning.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+    const random = this.tuning.random ?? Math.random
     const send = async (force: boolean) => {
       const headers = new Headers(init.headers)
       headers.set('Authorization', `Bearer ${await this.auth.accessToken(force)}`)
-      return fetch(url, { ...init, headers })
+      // O prazo vale até os cabeçalhos chegarem; depois, o corpo (vídeo, backup) pode demorar o quanto precisar.
+      const timeout = new AbortController()
+      const timer = setTimeout(() => timeout.abort(new DOMException('Tempo esgotado', 'TimeoutError')), timeoutMs)
+      const signal = init.signal ? AbortSignal.any([init.signal, timeout.signal]) : timeout.signal
+      try {
+        return await fetch(url, { ...init, headers, signal })
+      } finally {
+        clearTimeout(timer)
+      }
     }
-    let response = await send(false)
-    if (response.status === 401) response = await send(true)
-    return response
+    let refreshed = false
+    for (let attempt = 1; ; attempt++) {
+      let response: Response
+      try {
+        response = await send(false)
+        if (response.status === 401 && !refreshed) {
+          refreshed = true
+          response = await send(true)
+        }
+      } catch (error) {
+        if (init.signal?.aborted) throw error
+        if (attempt >= maxAttempts || !isTransient(error)) throw networkError(error, timeoutMs)
+        await sleep(backoffMs(attempt, null, random))
+        continue
+      }
+      if (attempt >= maxAttempts || !(await shouldRetry(response))) return response
+      const wait = backoffMs(attempt, response.headers.get('Retry-After'), random)
+      await response.body?.cancel().catch(() => undefined)
+      await sleep(wait)
+    }
   }
 
-  private async json<T>(url: string, init?: RequestInit): Promise<T> {
-    const response = await this.request(url, init)
+  private async json<T>(url: string, init?: RequestInit, options?: RequestOptions): Promise<T> {
+    const response = await this.request(url, init, options)
     if (!response.ok) throw await driveError(response)
     return (await response.json()) as T
   }
@@ -167,8 +259,54 @@ export class DriveClient {
       method: 'POST',
       headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
       body
-    })
+    }, { timeoutMs: UPLOAD_TIMEOUT_MS })
     return created.id
+  }
+
+  /**
+   * Envia um arquivo do disco. Pequenos vão num pedido só; grandes usam upload resumível, lido e enviado em blocos
+   * (memória limitada ao tamanho do bloco) e cada bloco tem as suas tentativas.
+   */
+  async uploadFile(name: string, parentId: string, path: string, chunkSize = UPLOAD_CHUNK): Promise<string> {
+    const total = (await stat(path)).size
+    if (total < MULTIPART_LIMIT) return this.upload(name, parentId, await readFile(path))
+    const step = Math.max(256 * 1024, Math.floor(chunkSize / (256 * 1024)) * 256 * 1024)
+    const start = await this.request(
+      `${UPLOAD}/files?uploadType=resumable&fields=id`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': 'application/octet-stream', 'X-Upload-Content-Length': String(total) },
+        body: JSON.stringify({ name, parents: [parentId] })
+      },
+      { timeoutMs: UPLOAD_TIMEOUT_MS }
+    )
+    if (!start.ok) throw await driveError(start)
+    const session = start.headers.get('Location')
+    if (!session) throw new Error('O Drive não iniciou o envio do arquivo.')
+    const handle = await open(path, 'r')
+    try {
+      let offset = 0
+      for (;;) {
+        const size = Math.min(step, total - offset)
+        const chunk = Buffer.alloc(size)
+        const { bytesRead } = await handle.read(chunk, 0, size, offset)
+        if (bytesRead !== size) throw new Error('O arquivo de backup mudou durante o envio.')
+        const response = await this.request(
+          session,
+          { method: 'PUT', headers: { 'Content-Range': `bytes ${offset}-${offset + size - 1}/${total}` }, body: chunk },
+          { timeoutMs: UPLOAD_TIMEOUT_MS }
+        )
+        if (response.status === 308) {
+          const range = /bytes=0-(\d+)/.exec(response.headers.get('Range') ?? '')
+          offset = range ? Number(range[1]) + 1 : offset + size
+          continue
+        }
+        if (!response.ok) throw await driveError(response)
+        return ((await response.json()) as { id: string }).id
+      }
+    } finally {
+      await handle.close()
+    }
   }
 
   async backups(folderId: string): Promise<DriveBackupEntry[]> {
@@ -195,6 +333,17 @@ export class DriveClient {
     return (await this.media(fileId)).text()
   }
 
+  /** Manda para a lixeira do Drive (recuperável); só precisa do escopo `drive.file` para arquivos criados pelo app. */
+  async trash(fileId: string): Promise<void> {
+    const response = await this.request(`${API}/files/${encodeURIComponent(fileId)}?supportsAllDrives=true`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trashed: true })
+    })
+    if (!response.ok && response.status !== 404) throw await driveError(response)
+  }
+
+  /** Apaga em definitivo (sem lixeira). */
   async remove(fileId: string): Promise<void> {
     const response = await this.request(`${API}/files/${encodeURIComponent(fileId)}?supportsAllDrives=true`, { method: 'DELETE' })
     if (!response.ok && response.status !== 404) throw await driveError(response)

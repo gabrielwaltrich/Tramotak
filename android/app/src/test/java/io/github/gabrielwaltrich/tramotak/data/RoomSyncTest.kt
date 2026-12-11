@@ -137,8 +137,8 @@ class RoomSyncTest {
 
     @Test fun leLogGeradoPeloDesktopComOMesmoFormato() = runBlocking {
         val (repoA, runnerA, _) = device(a, "Celular")
-        val desktopLine = """{"hlc":"1763500009000-0000-aaaa","dev":"aaaa","e":"note","k":"11111111111111111111111111111111","op":"put","d":{"lesson":{"c":"gdrive:abc12","r":"Mod/a.mp4"},"ts":3,"body":"do computador","page":null,"asset":null,"created":1,"updated":2}}""" + "\n" +
-            """{"hlc":"1763500009001-0000-aaaa","dev":"aaaa","e":"lesson_progress","k":"gdrive:abc12|Mod/a.mp4","op":"put","d":{"c":"gdrive:abc12","r":"Mod/a.mp4","pos":30,"dur":600,"done":null,"fav":1,"last":99}}""" + "\n"
+        val desktopLine = """{"hlc":"1763500009000-0000-aaaa","dev":"aaaa0000aaaa0000aaaa0000aaaa0000","e":"note","k":"11111111111111111111111111111111","op":"put","d":{"lesson":{"c":"gdrive:abc12","r":"Mod/a.mp4"},"ts":3,"body":"do computador","page":null,"asset":null,"created":1,"updated":2}}""" + "\n" +
+            """{"hlc":"1763500009001-0000-aaaa","dev":"aaaa0000aaaa0000aaaa0000aaaa0000","e":"lesson_progress","k":"gdrive:abc12|Mod/a.mp4","op":"put","d":{"c":"gdrive:abc12","r":"Mod/a.mp4","pos":30,"dur":600,"done":null,"fav":1,"last":99}}""" + "\n"
         drive.folders["aaaa0000aaaa0000aaaa0000aaaa0000"] = 1 to mutableMapOf("log-1763500009000-0000-aaaa.jsonl" to desktopLine)
         runnerA.run()
         assertEquals(listOf("do computador"), repoA.allNotes().first().map { it.body })
@@ -149,7 +149,7 @@ class RoomSyncTest {
     }
 
     @Test fun relogioDoCelularAdiantaAoVerCarimboDoComputador() = runBlocking {
-        val clock = HlcClock("bbbb", null) { 1000 }
+        val clock = HlcClock("bbbb", null) { 1_763_500_000_000 }
         clock.observe("1763500009000-0005-aaaa")
         assertTrue(HlcText.compare("1763500009000-0005-aaaa", clock.tick()) < 0)
     }

@@ -1,0 +1,16 @@
+{
+  "description": "Cartas: o agendamento parte do `base` da carta (cartas importadas) e repete as revisões posteriores a ele; sem `base`, parte de carta nova. Só o desktop avalia o agendamento (FSRS); o Android guarda estas operações sem aplicar (entidades conhecidas e ainda não suportadas) — ver `requires`.",
+  "requires": "flashcards",
+  "seed": { "courses": [] },
+  "scenarios": [
+    {
+      "name": "revisão remota 'errei' em carta importada muda lapses/estado; ordem de chegada não importa",
+      "ops": [
+        { "e": "deck", "k": "dddddddddddddddddddddddddddddddd", "op": "put", "hlc": "1763500000000-0000-aaaa", "d": { "title": "D", "description": "", "course": null, "options": "{}", "created": 1, "updated": 1 } },
+        { "e": "card", "k": "cccccccccccccccccccccccccccccccc", "op": "put", "hlc": "1763500000001-0000-aaaa", "d": { "deck": "dddddddddddddddddddddddddddddddd", "front": "f", "back": "v", "lesson": null, "ts": null, "created": 1, "updated": 1, "base": { "state": "review", "step": 0, "interval": 30, "due": 1764000000, "reps": 5, "lapses": 0, "last": 1763000000, "stability": 30, "difficulty": 5, "at": 1763000000 } } },
+        { "e": "review", "k": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr", "op": "put", "hlc": "1763500000002-0000-bbbb", "d": { "card": "cccccccccccccccccccccccccccccccc", "at": 1763400000, "rating": 1, "stateBefore": "review", "intervalBefore": 30, "intervalAfter": 1, "easeAfter": 2.5, "stabilityAfter": null, "difficultyAfter": null, "ms": 1000 } }
+      ],
+      "expect": { "cards": [{ "reps": 6, "lapses": 1, "state": "relearning" }] }
+    }
+  ]
+}

@@ -21,12 +21,14 @@ export function stamp(date = new Date()): string {
  * Cópia consistente do banco (VACUUM INTO funciona com o banco aberto e em uso) sem as chaves de API:
  * elas só se decifram neste computador e não devem sair dele num arquivo.
  */
-export function createBackup(db: Database, dest: string): { path: string; bytes: number } {
+export function createBackup(db: Database, dest: string, options: { forUpload?: boolean } = {}): { path: string; bytes: number } {
   rmSync(dest, { force: true })
   db.exec(`VACUUM INTO '${dest.replace(/'/g, "''")}'`)
   const copy = new DatabaseSync(dest)
   try {
     copy.exec("DELETE FROM settings WHERE key LIKE 'internal.secret.%'")
+    // Cópia que sai do computador (Drive): sem a identidade de sincronização, para a restauração não clonar este aparelho.
+    if (options.forUpload) copy.exec("DELETE FROM settings WHERE key IN ('internal.sync.deviceId', 'internal.sync.hlc', 'internal.sync.folderId')")
     copy.exec('VACUUM')
   } finally {
     copy.close()

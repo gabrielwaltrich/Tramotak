@@ -6,8 +6,7 @@ import { inspectBackup, stageRestore } from '../backup/backup'
 import { DriveAuth } from '../drive/auth'
 import { DriveBackup } from '../drive/backup'
 import { DriveClient } from '../drive/client'
-import { getDriveCacheDir } from '../drive/cache'
-import { setDriveClient } from '../drive/files'
+import { clearDriveCache, setDriveClient } from '../drive/files'
 import type { Database } from '../db/database'
 import { getInternal, setInternal } from '../db/settings'
 import { SyncController } from '../sync/controller'
@@ -70,11 +69,22 @@ export function registerDriveIpc(runtime: DriveRuntime, opts: { userData: string
   })
   ipcMain.handle(IPC.driveBackupNow, () => backup.run())
   ipcMain.handle(IPC.driveBackupList, () => backup.list())
-  ipcMain.handle(IPC.driveBackupInspect, async (_e, id: string) => inspectBackup(await backup.download(assertDriveId(id))))
+  ipcMain.handle(IPC.driveBackupInspect, async (_e, id: string) => {
+    const path = await backup.download(assertDriveId(id))
+    try {
+      return inspectBackup(path)
+    } finally {
+      await rm(path, { force: true })
+    }
+  })
   ipcMain.handle(IPC.driveBackupRestore, async (_e, id: string) => {
     const path = await backup.download(assertDriveId(id))
-    inspectBackup(path) // recusa um arquivo que não seja backup válido antes de agendar a troca
-    stageRestore(opts.userData, path)
+    try {
+      inspectBackup(path) // recusa um arquivo que não seja backup válido antes de agendar a troca
+      stageRestore(opts.userData, path)
+    } finally {
+      await rm(path, { force: true })
+    }
     setTimeout(() => opts.restart(opts.canRelaunch), opts.canRelaunch ? 300 : 4000)
     return { relaunch: opts.canRelaunch }
   })
@@ -90,8 +100,5 @@ export function registerDriveIpc(runtime: DriveRuntime, opts: { userData: string
   })
   ipcMain.handle(IPC.syncNow, () => sync.run())
 
-  ipcMain.handle(IPC.driveClearCache, async () => {
-    const dir = getDriveCacheDir()
-    if (dir) await rm(dir, { recursive: true, force: true })
-  })
+  ipcMain.handle(IPC.driveClearCache, () => clearDriveCache())
 }

@@ -203,7 +203,7 @@ export function deleteCard(db: Database, cardId: number): void {
 export function resetCard(db: Database, cardId: number): void {
   db.prepare(
     `UPDATE cards SET state = 'new', step = 0, interval_days = 0, ease = 2.5, due = 0, reps = 0, lapses = 0,
-       last_review_at = NULL, stability = NULL, difficulty = NULL, updated_at = unixepoch() WHERE id = ?`
+       last_review_at = NULL, stability = NULL, difficulty = NULL, sched_base_json = NULL, updated_at = unixepoch() WHERE id = ?`
   ).run(cardId)
 }
 

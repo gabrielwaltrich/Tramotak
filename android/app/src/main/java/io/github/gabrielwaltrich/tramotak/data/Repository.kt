@@ -1,6 +1,10 @@
 package io.github.gabrielwaltrich.tramotak.data
 
+import androidx.room.withTransaction
 import io.github.gabrielwaltrich.tramotak.drive.DriveApi
+import io.github.gabrielwaltrich.tramotak.drive.DriveSource
+import io.github.gabrielwaltrich.tramotak.drive.LocalSource
+import io.github.gabrielwaltrich.tramotak.drive.isLocalRoot
 import io.github.gabrielwaltrich.tramotak.drive.RemoteFileInfo
 import io.github.gabrielwaltrich.tramotak.drive.readDriveTree
 import io.github.gabrielwaltrich.tramotak.scanner.AssetKind
@@ -23,12 +27,16 @@ class Repository(
 ) {
     private val library get() = db.library()
     private val study get() = db.study()
+    private val flash get() = db.flash()
 
     val courses: Flow<List<CourseEntity>> get() = library.courses()
     fun lastWatched(): Flow<ProgressEntity?> = study.lastWatched()
     fun progressOf(course: String): Flow<List<ProgressEntity>> = study.progressOfCourse(course)
     fun notes(course: String, lessonRel: String): Flow<List<NoteEntity>> = study.notesOfLesson(course, lessonRel)
     fun allNotes(): Flow<List<NoteEntity>> = study.allNotes()
+    fun lessonCounts(): Flow<List<CourseCount>> = library.lessonCounts()
+    fun allCompleted(): Flow<List<ProgressEntity>> = study.allCompleted()
+    fun pendingSync(): Flow<Int> = db.sync().pendingCount()
     suspend fun course(id: String) = library.course(id)
     suspend fun modules(course: String) = library.modules(course)
     suspend fun lessons(course: String) = library.lessons(course)
@@ -47,41 +55,113 @@ class Repository(
         return rootId
     }
 
-    /** Grava o resultado de um scan. Separado da leitura do Drive para ser testável. */
-    suspend fun store(rootId: String, title: String, structure: Structure, numbering: Numbering, scan: ScanResult, remote: Map<String, RemoteFileInfo>) {
-        val existing = library.course(rootId)
-        val course = CourseEntity(rootId, title, structure.name.lowercase(), numbering.name.lowercase(), existing?.addedAt ?: now(), existing?.lastOpenedAt)
-        val lessons = mutableListOf<LessonEntity>()
-        val assets = mutableListOf<AssetEntity>()
-        // A duração das aulas já medidas sobrevive à releitura da pasta.
-        val durations = library.lessons(rootId).mapNotNull { l -> l.durationSec?.let { l.relPath to it } }.toMap()
-        var position = 0
-        // Módulos precisam de id para as aulas apontarem para eles: o DAO insere e devolve.
-        suspend fun addLesson(l: ScannedLesson, moduleId: Long?) {
-            val file = remote[l.relPath] ?: return
-            lessons += LessonEntity(rootId, l.relPath, moduleId, l.title, l.kind.name.lowercase(), position++, file.fileId, file.size, file.version, durations[l.relPath])
-            for (a in l.assets) {
-                val af = remote[a.relPath] ?: continue
-                assets += AssetEntity(rootId, a.relPath, l.relPath, if (a.kind == AssetKind.SUBTITLE) "subtitle" else "attachment", a.lang, af.fileId, af.size)
-            }
-        }
-        library.putCourse(course)
-        library.clearAssets(rootId)
-        library.clearLessons(rootId)
-        library.clearModules(rootId)
-        scan.lessons.forEach { addLesson(it, null) }
-        var modulePosition = 0
-        suspend fun addModule(m: ScannedModule, parent: Long?) {
-            val id = library.putModule(ModuleEntity(courseId = rootId, parentId = parent, title = m.title, relPath = m.relPath, position = modulePosition++))
-            m.lessons.forEach { addLesson(it, id) }
-            m.children.forEach { addModule(it, id) }
-        }
-        scan.modules.forEach { addModule(it, null) }
-        library.putLessons(lessons)
-        library.putAssets(assets)
+    /**
+     * Importa uma pasta do aparelho como curso (só neste aparelho: nunca entra no log de sincronização).
+     * [source] lê a pasta; a URI da árvore fica guardada para revalidar depois.
+     */
+    suspend fun importLocal(source: DriveSource, rootDocumentId: String, treeUri: String, title: String, courseId: String, structure: Structure = Structure.AUTO, numbering: Numbering = Numbering.DOT): String {
+        val tree = readDriveTree(source, rootDocumentId)
+        val scan = CourseScanner.scan(tree.tree, structure, numbering)
+        if (scan.lessons.isEmpty() && scan.modules.isEmpty()) throw IllegalStateException("Nenhuma aula encontrada nesta pasta")
+        val existingTitle = library.course(courseId)?.title
+        store(courseId, existingTitle ?: title, structure, numbering, scan, tree.remote)
+        db.sync().putKv(KvEntity("course.tree.$courseId", treeUri))
+        return courseId
     }
 
-    suspend fun deleteCourse(id: String) = library.deleteCourse(id)
+    suspend fun treeUriOf(courseId: String): String? = db.sync().kv("course.tree.$courseId")
+
+    /**
+     * Grava o resultado de um scan. Separado da leitura do Drive para ser testável.
+     * Tudo numa única transação: se algo falhar no meio, o curso anterior continua intacto (rollback).
+     */
+    suspend fun store(rootId: String, title: String, structure: Structure, numbering: Numbering, scan: ScanResult, remote: Map<String, RemoteFileInfo>) {
+        db.withTransaction {
+            val existing = library.course(rootId)
+            val course = CourseEntity(rootId, title, structure.name.lowercase(), numbering.name.lowercase(), existing?.addedAt ?: now(), existing?.lastOpenedAt, existing?.coverPath)
+            val lessons = mutableListOf<LessonEntity>()
+            val assets = mutableListOf<AssetEntity>()
+            // A duração das aulas já medidas sobrevive à releitura da pasta.
+            val durations = library.lessons(rootId).mapNotNull { l -> l.durationSec?.let { l.relPath to it } }.toMap()
+            var position = 0
+            fun addLesson(l: ScannedLesson, moduleId: Long?) {
+                val file = remote[l.relPath] ?: return
+                lessons += LessonEntity(rootId, l.relPath, moduleId, l.title, l.kind.name.lowercase(), position++, file.fileId, file.size, file.version, durations[l.relPath])
+                for (a in l.assets) {
+                    val af = remote[a.relPath] ?: continue
+                    assets += AssetEntity(rootId, a.relPath, l.relPath, if (a.kind == AssetKind.SUBTITLE) "subtitle" else "attachment", a.lang, af.fileId, af.size)
+                }
+            }
+            library.putCourse(course)
+            library.clearAssets(rootId)
+            library.clearLessons(rootId)
+            library.clearModules(rootId)
+            scan.lessons.forEach { addLesson(it, null) }
+            var modulePosition = 0
+            // Módulos precisam de id para as aulas apontarem para eles: o DAO insere e devolve.
+            suspend fun addModule(m: ScannedModule, parent: Long?) {
+                val id = library.putModule(ModuleEntity(courseId = rootId, parentId = parent, title = m.title, relPath = m.relPath, position = modulePosition++))
+                m.lessons.forEach { addLesson(it, id) }
+                m.children.forEach { addModule(it, id) }
+            }
+            scan.modules.forEach { addModule(it, null) }
+            library.putLessons(lessons)
+            library.putAssets(assets)
+        }
+    }
+
+    /**
+     * Tira o curso deste aparelho (progresso, anotações e biblioteca locais). Mesma política do desktop (issue 002):
+     * por padrão isso NÃO apaga as anotações nos outros dispositivos — nenhum `del` entra no log.
+     * Com [alsoOnOtherDevices] = true cada anotação vira um `del` a ser enviado aos pares.
+     */
+    suspend fun deleteCourse(id: String, alsoOnOtherDevices: Boolean = false) {
+        db.withTransaction {
+            if (alsoOnOtherDevices) study.noteIdsOfCourse(id).forEach { recorder.delete("note", it) }
+            library.deleteCourse(id)
+        }
+    }
+
+    /** Troca a capa (e devolve o caminho antigo para o chamador apagar o arquivo). Só neste aparelho: não sincroniza. */
+    suspend fun setCover(id: String, path: String?): String? {
+        val old = library.course(id)?.coverPath
+        library.setCoverPath(id, path)
+        return old
+    }
+
+    /** Relê a pasta no Drive: acha aulas novas e remove as apagadas, sem perder progresso nem anotações (mesmo caminho). */
+    suspend fun revalidateLocal(courseId: String, openSource: (String) -> Pair<DriveSource, String>): String {
+        require(isLocalRoot(courseId)) { "Curso não é de uma pasta do aparelho" }
+        val c = library.course(courseId) ?: throw IllegalStateException("Curso não encontrado")
+        val treeUri = treeUriOf(courseId) ?: throw IllegalStateException("A pasta deste curso não está mais registrada. Importe-a de novo.")
+        val before = library.lessons(courseId).size
+        val (source, rootDoc) = openSource(treeUri)
+        val structure = Structure.entries.firstOrNull { it.name.equals(c.structure, true) } ?: Structure.AUTO
+        val numbering = Numbering.entries.firstOrNull { it.name.equals(c.numbering, true) } ?: Numbering.DOT
+        importLocal(source, rootDoc, treeUri, c.title, courseId, structure, numbering)
+        val after = library.lessons(courseId).size
+        return when {
+            after > before -> "${after - before} aula(s) nova(s)."
+            after < before -> "${before - after} aula(s) removida(s) da pasta."
+            else -> "Nada mudou."
+        }
+    }
+
+    suspend fun revalidate(api: DriveApi, courseId: String): String {
+        require(courseId.startsWith(DRIVE_ROOT_PREFIX)) { "Só cursos do Drive podem ser revalidados" }
+        val c = library.course(courseId) ?: throw IllegalStateException("Curso não encontrado")
+        val before = library.lessons(courseId).size
+        val structure = Structure.entries.firstOrNull { it.name.equals(c.structure, true) } ?: Structure.AUTO
+        val numbering = Numbering.entries.firstOrNull { it.name.equals(c.numbering, true) } ?: Numbering.DOT
+        importFromDrive(api, courseId.removePrefix(DRIVE_ROOT_PREFIX), structure, numbering)
+        val after = library.lessons(courseId).size
+        return when {
+            after > before -> "${after - before} aula(s) nova(s)."
+            after < before -> "${before - after} aula(s) removida(s) do Drive."
+            else -> "Nada mudou."
+        }
+    }
+
     suspend fun touchCourse(id: String) = library.touch(id, now())
     suspend fun setDuration(course: String, rel: String, durationSec: Double) = library.setDuration(course, rel, durationSec)
 
@@ -102,30 +182,128 @@ class Repository(
         save(current.copy(favorite = favorite))
     }
 
-    private suspend fun save(p: ProgressEntity) {
+    // Escrever a linha e registrar a operação são um só passo: sem isso, um crash no meio deixa dado local que nunca sincroniza.
+    private suspend fun save(p: ProgressEntity) = db.withTransaction {
         study.putProgress(p)
-        recorder.put("lesson_progress", SyncJson.progressKey(p.courseId, p.lessonRel), SyncJson.progress(p))
+        if (syncs(p.courseId)) recorder.put("lesson_progress", SyncJson.progressKey(p.courseId, p.lessonRel), SyncJson.progress(p))
     }
+
+    /** Cursos que moram só no aparelho (como o de demonstração) nunca entram no log de sincronização. */
+    private fun syncs(courseId: String) = courseId.startsWith(DRIVE_ROOT_PREFIX)
 
     // ── Anotações (sincronizam) ─────────────────────────────────────────────
 
     suspend fun addNote(course: String, lessonRel: String, timestampSec: Double?, body: String): NoteEntity {
         val t = now()
         val note = NoteEntity(UUID.randomUUID().toString().replace("-", ""), course, lessonRel, timestampSec, body.trim(), null, null, t, t)
-        study.putNote(note)
-        recorder.put("note", note.syncId, SyncJson.note(note))
+        db.withTransaction {
+            study.putNote(note)
+            if (syncs(course)) recorder.put("note", note.syncId, SyncJson.note(note))
+        }
         return note
     }
 
     suspend fun editNote(id: String, body: String) {
         val note = study.note(id) ?: return
         val updated = note.copy(body = body.trim(), updatedAt = now())
-        study.putNote(updated)
-        recorder.put("note", id, SyncJson.note(updated))
+        db.withTransaction {
+            study.putNote(updated)
+            if (syncs(note.courseId)) recorder.put("note", id, SyncJson.note(updated))
+        }
     }
 
     suspend fun deleteNote(id: String) {
-        study.deleteNote(id)
-        recorder.delete("note", id)
+        db.withTransaction {
+            val note = study.note(id)
+            study.deleteNote(id)
+            if (note != null && syncs(note.courseId)) recorder.delete("note", id)
+        }
+    }
+
+    // ── Curso de demonstração (só neste aparelho) ───────────────────────────
+
+    suspend fun createDemoCourse(): String {
+        val id = DEMO_COURSE
+        db.withTransaction {
+            if (library.course(id) != null) return@withTransaction
+            library.putCourse(CourseEntity(id, "Como usar o Tramotak (exemplo)", "modules", "dot", now()))
+            val m1 = library.putModule(ModuleEntity(courseId = id, parentId = null, title = "Primeiros passos", relPath = "01 Primeiros passos", position = 0))
+            val m2 = library.putModule(ModuleEntity(courseId = id, parentId = null, title = "Estudando", relPath = "02 Estudando", position = 1))
+            fun l(pos: Int, mod: Long, rel: String, title: String) = LessonEntity(id, rel, mod, title, "video", pos, "", 0, "", null)
+            library.putLessons(listOf(
+                l(0, m1, "01 Primeiros passos/01 Bem-vindo.mp4", "Bem-vindo ao Tramotak"),
+                l(1, m1, "01 Primeiros passos/02 Importando cursos.mp4", "Importando cursos do Drive"),
+                l(2, m2, "02 Estudando/01 Anotações.mp4", "Anotando no ponto do vídeo"),
+                l(3, m2, "02 Estudando/02 Flashcards.mp4", "Flashcards e repetição espaçada"),
+            ))
+            val deck = DeckEntity("demo-deck", "Exemplo: repetição espaçada", createdAt = now())
+            flash.putDeck(deck)
+            listOf("O que o FSRS estima de cada carta?" to "A estabilidade (dias até a chance de lembrar cair a 90%) e a dificuldade (1 a 10).",
+                "Quando uma carta volta para revisão?" to "Quando a chance de lembrar cai à retenção desejada do baralho.",
+                "O que acontece se você erra uma revisão?" to "A carta entra em reaprendizado, com etapas curtas, e a estabilidade cai.",
+            ).forEachIndexed { i, (f, b) -> flash.putCard(CardEntity("demo-card-$i", deck.id, f, b, createdAt = now() + i)) }
+        }
+        return id
+    }
+
+    // ── Flashcards ──────────────────────────────────────────────────────────
+
+    val decks: Flow<List<DeckEntity>> get() = flash.decks()
+    fun deckCounts(): Flow<List<DeckCounts>> = flash.counts(now())
+    fun dueTotal(): Flow<Int> = flash.dueTotal(now())
+    fun cards(deck: String): Flow<List<CardEntity>> = flash.cardsOf(deck)
+    fun reviewsToday(): Flow<Int> = flash.reviewsSince(io.github.gabrielwaltrich.tramotak.srs.Fsrs.startOfLocalDay(now()))
+
+    suspend fun addDeck(name: String): DeckEntity {
+        val d = DeckEntity(UUID.randomUUID().toString().replace("-", ""), name.trim(), createdAt = now())
+        flash.putDeck(d)
+        return d
+    }
+
+    suspend fun addCard(deckId: String, front: String, back: String) {
+        flash.putCard(CardEntity(UUID.randomUUID().toString().replace("-", ""), deckId, front.trim(), back.trim(), createdAt = now()))
+    }
+
+    suspend fun deleteCard(id: String) = db.withTransaction { flash.deleteReviewsOfCard(id); flash.deleteCard(id) }
+
+    suspend fun deleteDeck(id: String) = db.withTransaction {
+        flash.cardsOfSnapshot(id).forEach { flash.deleteReviewsOfCard(it.id) }
+        flash.deleteCardsOfDeck(id)
+        flash.deleteDeckRow(id)
+    }
+
+    /** Fila de estudo de hoje: vencidas primeiro, depois novas, respeitando os limites diários do baralho. */
+    suspend fun studyQueue(deckId: String): List<CardEntity> {
+        val deck = flash.deck(deckId) ?: return emptyList()
+        val t = now()
+        val since = io.github.gabrielwaltrich.tramotak.srs.Fsrs.startOfLocalDay(t)
+        val reviewLeft = (deck.reviewsPerDay - flash.reviewedSince(deckId, since)).coerceAtLeast(0)
+        val newLeft = (deck.newPerDay - flash.newStudiedSince(deckId, since)).coerceAtLeast(0)
+        return flash.dueCards(deckId, t, reviewLeft) + flash.newCards(deckId, newLeft)
+    }
+
+    fun optionsOf(deck: DeckEntity) = io.github.gabrielwaltrich.tramotak.srs.DeckOptions(
+        desiredRetention = deck.retention, newPerDay = deck.newPerDay, reviewsPerDay = deck.reviewsPerDay,
+    )
+
+    fun schedulingOf(c: CardEntity) = io.github.gabrielwaltrich.tramotak.srs.Scheduling(
+        io.github.gabrielwaltrich.tramotak.srs.CardState.of(c.state), c.step, c.intervalDays, c.due, c.reps, c.lapses, c.lastReviewAt, c.stability, c.difficulty,
+    )
+
+    /** Registra a resposta (1 a 4): grava a revisão (imutável) e o novo agendamento numa transação só. */
+    suspend fun answer(card: CardEntity, deck: DeckEntity, rating: Int): CardEntity {
+        val t = now()
+        val next = io.github.gabrielwaltrich.tramotak.srs.Fsrs.schedule(schedulingOf(card), rating, t, optionsOf(deck))
+        val updated = card.copy(
+            state = next.state.wire, step = next.step, intervalDays = next.intervalDays, due = next.due, reps = next.reps,
+            lapses = next.lapses, lastReviewAt = next.lastReviewAt, stability = next.stability, difficulty = next.difficulty,
+        )
+        db.withTransaction {
+            flash.putReview(ReviewEntity(UUID.randomUUID().toString().replace("-", ""), card.id, rating, t, card.state, card.intervalDays))
+            flash.putCard(updated)
+        }
+        return updated
     }
 }
+
+const val DEMO_COURSE = "local:demo"

@@ -11,8 +11,11 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /** Roda os vetores do scanner do desktop (tests/scan-vectors): o celular tem de montar as mesmas aulas. */
+@RunWith(RobolectricTestRunner::class)
 class ScanVectorsTest {
     private fun node(json: JsonObject, name: String, rel: String): DirNode {
         fun join(n: String) = if (rel.isEmpty()) n else "$rel/$n"

@@ -45,7 +45,7 @@ const PAGE = (title: string, body: string) =>
   `<!doctype html><meta charset="utf-8"><title>Tramotak</title><body style="font-family:system-ui;background:#171717;color:#eee;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h1>${title}</h1><p>${body}</p></div>`
 
 /** Espera o redirecionamento do Google; devolve o `code` (ou lança com o motivo). */
-function waitForCode(state: string): { redirectUri: Promise<string>; code: Promise<string>; close: () => void } {
+export function waitForCode(state: string): { redirectUri: Promise<string>; code: Promise<string>; close: () => void } {
   let server: Server
   let resolveUri!: (uri: string) => void
   const redirectUri = new Promise<string>((r) => (resolveUri = r))

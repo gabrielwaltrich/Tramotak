@@ -1,7 +1,8 @@
-import { newCardState, schedule, type Rating } from '@shared/srs'
-import { compareHlc } from '@shared/hlc'
+import { normalizeDeckOptions, schedule, type Rating } from '@shared/srs'
+import { compareHlc, isPlausibleHlc } from '@shared/hlc'
 import { transaction, type Database } from '../db/database'
 import { deckOptions } from '../db/flashcards'
+import { baseToJson, captureSchedBase, parseBase, startState } from './schedule'
 import { syncClock, withoutSyncLog, type SyncOp } from './state'
 
 /** Operação recebida de outro dispositivo (mesmo formato do log, sem o `seq`). */
@@ -13,6 +14,8 @@ export interface ApplyResult {
   stale: number
   /** Citam algo que ainda não existe aqui (curso não importado, baralho que não chegou…); tentadas de novo depois. */
   deferred: number
+  /** Recusadas por carimbo malformado ou com mais de 24 h de adiantamento (relógio errado no aparelho de origem). */
+  rejected: number
 }
 
 type Row = Record<string, unknown>
@@ -36,19 +39,36 @@ const idBySyncId = (db: Database, table: 'decks' | 'cards' | 'notes' | 'reviews'
   return (db.prepare(`SELECT id FROM ${table} WHERE sync_id = ?`).get(syncId) as { id: number } | undefined)?.id ?? null
 }
 
-/** Refaz o agendamento da carta a partir de todas as suas revisões, igual nos dois lados (sem o sorteio dos intervalos). */
+/**
+ * Refaz o agendamento da carta igual nos dois lados (sem o sorteio dos intervalos): parte do ponto de partida da carta
+ * (`sched_base_json`; sem ele, carta nova) e repete as revisões posteriores a ele, em ordem.
+ */
 export function replayCard(db: Database, cardId: number): void {
-  const card = db.prepare('SELECT deck_id AS deckId, reps FROM cards WHERE id = ?').get(cardId) as { deckId: number; reps: number } | undefined
+  const card = db.prepare('SELECT deck_id AS deckId, sched_base_json AS base FROM cards WHERE id = ?').get(cardId) as { deckId: number; base: string | null } | undefined
   if (!card) return
+  const base = parseBase(card.base)
   const reviews = db
-    .prepare('SELECT reviewed_at AS at, rating FROM reviews WHERE card_id = ? ORDER BY reviewed_at, sync_id')
-    .all(cardId) as { at: number; rating: Rating }[]
+    .prepare('SELECT reviewed_at AS at, rating FROM reviews WHERE card_id = ? AND reviewed_at > ? ORDER BY reviewed_at, sync_id')
+    .all(cardId, base?.at ?? Number.NEGATIVE_INFINITY) as { at: number; rating: Rating }[]
   const options = deckOptions(db, card.deckId)
-  let state = newCardState()
+  let state = startState(base)
   for (const r of reviews) state = schedule(state, r.rating, r.at, { options, random: () => 0.5 })
   db.prepare(
     `UPDATE cards SET state = ?, step = ?, interval_days = ?, due = ?, reps = ?, lapses = ?, last_review_at = ?, stability = ?, difficulty = ? WHERE id = ?`
   ).run(state.state, state.step, state.intervalDays, state.due, state.reps, state.lapses, state.lastReviewAt, state.stability, state.difficulty, cardId)
+}
+
+/** Já sabemos que este item foi excluído (vale mais que qualquer coisa que dependa dele chegando depois). */
+const wasDeleted = (db: Database, entity: string, key: unknown): boolean =>
+  typeof key === 'string' && (db.prepare("SELECT 1 FROM sync_log WHERE e = ? AND k = ? AND op = 'del'").get(entity, key) as unknown) !== undefined
+
+/** Opções do baralho vindas de fora: só o que o app entende, sempre dentro dos limites (nunca JSON cru de terceiros). */
+const cleanDeckOptions = (raw: unknown): string => {
+  try {
+    return JSON.stringify(normalizeDeckOptions(typeof raw === 'string' && raw.length <= 4096 ? JSON.parse(raw) : {}))
+  } catch {
+    return JSON.stringify(normalizeDeckOptions({}))
+  }
 }
 
 const APPLIERS: Record<string, (db: Database, op: RemoteOp) => Outcome> = {
@@ -93,7 +113,7 @@ const APPLIERS: Record<string, (db: Database, op: RemoteOp) => Outcome> = {
     const d = obj(op.d)
     if (!d) return 'skipped'
     const course = typeof d.course === 'string' ? ((db.prepare('SELECT id FROM courses WHERE root_path = ?').get(d.course) as { id: number } | undefined)?.id ?? null) : null
-    const values = [str(d.title) ?? '', str(d.description) ?? '', course, str(d.options) ?? '{}', num(d.created) ?? 0, num(d.updated) ?? 0] as const
+    const values = [str(d.title) ?? '', str(d.description) ?? '', course, cleanDeckOptions(d.options), num(d.created) ?? 0, num(d.updated) ?? 0] as const
     if (existing === null) {
       db.prepare('INSERT INTO decks (title, description, course_id, options_json, created_at, updated_at, sync_id) VALUES (?, ?, ?, ?, ?, ?, ?)').run(...values, op.k)
     } else {
@@ -111,13 +131,23 @@ const APPLIERS: Record<string, (db: Database, op: RemoteOp) => Outcome> = {
     const d = obj(op.d)
     if (!d) return 'skipped'
     const deck = idBySyncId(db, 'decks', d.deck)
-    if (deck === null) return 'deferred'
+    if (deck === null) return wasDeleted(db, 'deck', d.deck) ? 'skipped' : 'deferred'
     const lesson = d.lesson ? lessonId(db, d.lesson) : null // sem a aula aqui, a carta vem solta (o vínculo é só um atalho)
     const values = [deck, str(d.front) ?? '', str(d.back) ?? '', lesson, num(d.ts), num(d.created) ?? 0, num(d.updated) ?? 0] as const
     if (existing === null) {
       db.prepare('INSERT INTO cards (deck_id, front, back, lesson_id, timestamp_sec, created_at, updated_at, sync_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(...values, op.k)
     } else {
       db.prepare('UPDATE cards SET deck_id = ?, front = ?, back = ?, lesson_id = ?, timestamp_sec = ?, created_at = ?, updated_at = ? WHERE id = ?').run(...values, existing)
+    }
+    // Ponto de partida do agendamento (carta importada): igual nos dois lados, e as revisões já aqui são repetidas a partir dele.
+    const base = parseBase(d.base)
+    if (base) {
+      const id = existing ?? idBySyncId(db, 'cards', op.k)!
+      const current = (db.prepare('SELECT sched_base_json AS base FROM cards WHERE id = ?').get(id) as { base: string | null }).base
+      if (current !== baseToJson(base)) {
+        db.prepare('UPDATE cards SET sched_base_json = ? WHERE id = ?').run(baseToJson(base), id)
+        replayCard(db, id)
+      }
     }
     return 'applied'
   },
@@ -128,16 +158,15 @@ const APPLIERS: Record<string, (db: Database, op: RemoteOp) => Outcome> = {
     const d = obj(op.d)
     if (!d) return 'skipped'
     const card = idBySyncId(db, 'cards', d.card)
-    if (card === null) return 'deferred'
-    const before = db.prepare('SELECT COUNT(*) AS n FROM reviews WHERE card_id = ?').get(card) as { n: number }
-    const reps = (db.prepare('SELECT reps FROM cards WHERE id = ?').get(card) as { reps: number }).reps
+    if (card === null) return wasDeleted(db, 'card', d.card) ? 'skipped' : 'deferred'
+    // Carta com estado que as revisões não explicam (importada): fixa o ponto de partida antes de a revisão entrar.
+    captureSchedBase(db, card)
     db.prepare(
       `INSERT INTO reviews (card_id, reviewed_at, rating, state_before, interval_before, interval_after, ease_after, duration_ms,
          stability_after, difficulty_after, sync_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(card, num(d.at) ?? 0, num(d.rating) ?? 3, str(d.stateBefore) ?? 'new', num(d.intervalBefore) ?? 0, num(d.intervalAfter) ?? 0, num(d.easeAfter) ?? 2.5, num(d.ms) ?? 0, num(d.stabilityAfter), num(d.difficultyAfter), op.k)
     // Histórico completo (nenhuma resposta antiga fora da tabela): refaz o agendamento igual nos dois lados.
-    // Carta com agendamento vindo de importação (sem revisões que o expliquem): mantém o estado atual.
-    if (reps === before.n) replayCard(db, card)
+    replayCard(db, card)
     return 'applied'
   },
 
@@ -157,17 +186,33 @@ const APPLIERS: Record<string, (db: Database, op: RemoteOp) => Outcome> = {
 const IMMUTABLE = new Set(['review', 'study_session'])
 
 function record(db: Database, op: RemoteOp): void {
+  // Imutáveis só precisam do carimbo: o conteúdo já está na tabela própria (docs/SYNC.md §9).
+  const keep = IMMUTABLE.has(op.e) ? null : op.d
   db.prepare(
     `INSERT INTO sync_log (e, k, op, hlc, d, sent) VALUES (?, ?, ?, ?, ?, 1)
      ON CONFLICT (e, k) DO UPDATE SET op = excluded.op, hlc = excluded.hlc, d = excluded.d, sent = 1`
-  ).run(op.e, op.k, op.op, op.hlc, op.d === null ? null : JSON.stringify(op.d))
+  ).run(op.e, op.k, op.op, op.hlc, keep === null ? null : JSON.stringify(keep))
 }
 
-function applyOne(db: Database, op: RemoteOp): 'applied' | 'stale' | 'deferred' {
+/** Uma exclusão de baralho/carta torna inúteis as cartas/revisões adiadas que dependiam dele (nunca poderiam ser aplicadas). */
+function dropDependentsOf(db: Database, op: RemoteOp): void {
+  if (op.op !== 'del') return
+  if (op.e === 'deck') {
+    db.prepare(
+      `DELETE FROM sync_deferred WHERE e = 'review' AND json_extract(d, '$.card') IN (SELECT k FROM sync_deferred WHERE e = 'card' AND json_extract(d, '$.deck') = ?)`
+    ).run(op.k)
+    db.prepare("DELETE FROM sync_deferred WHERE e = 'card' AND json_extract(d, '$.deck') = ?").run(op.k)
+  } else if (op.e === 'card') {
+    db.prepare("DELETE FROM sync_deferred WHERE e = 'review' AND json_extract(d, '$.card') = ?").run(op.k)
+  }
+}
+
+function applyOne(db: Database, op: RemoteOp, reapply: boolean): 'applied' | 'stale' | 'deferred' {
   const apply = APPLIERS[op.e]
   if (!apply) return 'stale' // entidade de uma versão mais nova do protocolo: ignorada
   const version = db.prepare('SELECT hlc FROM sync_log WHERE e = ? AND k = ?').get(op.e, op.k) as { hlc: string } | undefined
-  if (!IMMUTABLE.has(op.e) && version && compareHlc(version.hlc, op.hlc) >= 0) return 'stale'
+  // `reapply` (operações adiadas que eram versão gravada): o mesmo carimbo vale de novo, pois a linha pode ter saído daqui.
+  if (!IMMUTABLE.has(op.e) && version && compareHlc(version.hlc, op.hlc) >= (reapply ? 1 : 0)) return 'stale'
 
   const outcome = apply(db, op)
   if (outcome === 'deferred') {
@@ -179,23 +224,31 @@ function applyOne(db: Database, op: RemoteOp): 'applied' | 'stale' | 'deferred' 
   }
   if (outcome === 'applied') {
     db.prepare('DELETE FROM sync_deferred WHERE e = ? AND k = ?').run(op.e, op.k)
+    dropDependentsOf(db, op)
     record(db, op)
     return 'applied'
   }
+  db.prepare('DELETE FROM sync_deferred WHERE e = ? AND k = ?').run(op.e, op.k) // 'skipped': nunca será aplicável
   return 'stale'
 }
 
-/** Aplica operações vindas de outros dispositivos, tudo numa transação e sem gerar eco no log. */
-export function applyRemoteOps(db: Database, ops: RemoteOp[]): ApplyResult {
+/**
+ * Aplica operações vindas de outros dispositivos, tudo numa transação e sem gerar eco no log.
+ * Carimbo malformado ou além de `HLC_MAX_DRIFT_MS` no futuro é recusado (e contado em `rejected`): nunca adianta o relógio.
+ */
+export function applyRemoteOps(db: Database, ops: RemoteOp[], options: { now?: () => number; reapply?: boolean } = {}): ApplyResult {
   const clock = syncClock(db)
-  const result: ApplyResult = { applied: 0, stale: 0, deferred: 0 }
+  const now = (options.now ?? Date.now)()
+  const result: ApplyResult = { applied: 0, stale: 0, deferred: 0, rejected: 0 }
+  const valid = ops.filter((op) => isPlausibleHlc(op.hlc, now))
+  result.rejected = ops.length - valid.length
   // Ordem estável: o mais antigo primeiro (uma carta antes das suas revisões, um baralho antes das cartas).
-  const sorted = [...ops].sort((a, b) => compareHlc(a.hlc, b.hlc))
+  const sorted = valid.sort((a, b) => compareHlc(a.hlc, b.hlc))
   withoutSyncLog(db, () =>
     transaction(db, () => {
       for (const op of sorted) {
         clock.observe(op.hlc)
-        result[applyOne(db, op)]++
+        result[applyOne(db, op, options.reapply ?? false)]++
       }
     })
   )
@@ -211,12 +264,12 @@ export function retryDeferred(db: Database): ApplyResult {
     hlc: string
     d: string | null
   }[]
-  if (rows.length === 0) return { applied: 0, stale: 0, deferred: 0 }
+  if (rows.length === 0) return { applied: 0, stale: 0, deferred: 0, rejected: 0 }
   // Várias passadas: a carta depende do baralho, a revisão da carta.
-  const total: ApplyResult = { applied: 0, stale: 0, deferred: 0 }
+  const total: ApplyResult = { applied: 0, stale: 0, deferred: 0, rejected: 0 }
   let pending = rows.map((r) => ({ ...r, d: r.d === null ? null : (JSON.parse(r.d) as unknown) }))
   for (let pass = 0; pass < 4 && pending.length > 0; pass++) {
-    const r = applyRemoteOps(db, pending)
+    const r = applyRemoteOps(db, pending, { reapply: true })
     total.applied += r.applied
     total.stale += r.stale
     if (r.applied === 0) break

@@ -7,7 +7,9 @@ import { formatBytes, plural } from '@shared/format'
 import { errorMessage } from '../../lib/api'
 import { Button } from '../Button'
 import { Label, TextInput } from '../Field'
+import { ConfirmDialog } from '../ConfirmDialog'
 import { Modal } from '../Modal'
+import { FIRST_SYNC_NOTICE, SYNC_DESCRIPTION } from '@shared/syncNotices'
 import { useToast } from '../Toast'
 
 const dateTime = (sec: number) => new Date(sec * 1000).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
@@ -109,6 +111,7 @@ function SyncPanel() {
   const toast = useToast()
   const status = useQuery({ queryKey: KEYS.sync, queryFn: () => window.api.sync.status(), refetchInterval: 15_000 })
   const [nickname, setNickname] = useState<string | null>(null)
+  const [confirmEnable, setConfirmEnable] = useState(false)
   const refresh = () => void queryClient.invalidateQueries({ queryKey: KEYS.sync })
   const onError = (error: unknown) => toast(errorMessage(error), 'error')
   const toggle = useMutation({ mutationFn: (on: boolean) => window.api.sync.setEnabled(on), onSuccess: refresh, onError })
@@ -119,15 +122,14 @@ function SyncPanel() {
   return (
     <div className="border-t border-border pt-5">
       <label className="flex items-start gap-3 text-sm">
-        <input type="checkbox" className="mt-1" checked={s.enabled} disabled={toggle.isPending} onChange={(e) => toggle.mutate(e.target.checked)} />
+        <input type="checkbox" className="mt-1" checked={s.enabled} disabled={toggle.isPending}
+          onChange={(e) => (e.target.checked ? setConfirmEnable(true) : toggle.mutate(false))}
+        />
         <span>
           <span className="flex items-center gap-2 font-medium">
             <Smartphone size={14} /> Sincronizar com outros dispositivos (celular Android)
           </span>
-          <span className="block text-muted">
-            Progresso, anotações e flashcards dos cursos do Drive seguem você entre o computador e o celular. Os dados passam
-            só pelo seu Drive.
-          </span>
+          <span className="block text-muted">{SYNC_DESCRIPTION}</span>
         </span>
       </label>
       {s.enabled && (
@@ -144,26 +146,36 @@ function SyncPanel() {
               {now.isPending ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />} Sincronizar agora
             </Button>
           </div>
-          <p className="text-sm text-muted">
+          <p role="status" className="text-sm text-muted">
             {s.lastAt ? `Última sincronização: ${dateTime(s.lastAt)}` : 'Ainda não sincronizou.'}
             {s.pending > 0 && ` · ${s.pending} mudança${s.pending > 1 ? 's' : ''} para enviar`}
           </p>
           {s.error && (
-            <p className="flex items-start gap-2 text-sm text-warning">
+            <p role="alert" className="flex items-start gap-2 text-sm text-warning">
               <AlertTriangle size={14} className="mt-0.5 shrink-0" /> {s.error}
             </p>
           )}
-          {s.tooNew.length > 0 && <p className="text-sm text-warning">Atualize o Tramotak: {s.tooNew.join(', ')} usa uma versão mais nova da sincronização.</p>}
+          {s.tooNew.length > 0 && <p role="alert" className="text-sm text-warning">Atualize o Tramotak: {s.tooNew.join(', ')} usa uma versão mais nova da sincronização.</p>}
           {s.waiting > 0 && (
-            <p className="text-sm text-muted">
+            <p role="status" className="text-sm text-muted">
               {s.waiting} item{s.waiting > 1 ? 's' : ''} de outro dispositivo espera{s.waiting > 1 ? 'm' : ''} o curso correspondente ser importado aqui.
             </p>
           )}
-          <p className="text-sm text-muted">
+          <p role="status" className="text-sm text-muted">
             {s.devices.length > 0 ? `Outros dispositivos: ${s.devices.map((d) => d.nickname || d.deviceId.slice(0, 8)).join(', ')}` : 'Nenhum outro dispositivo apareceu ainda.'}
           </p>
         </div>
       )}
+      <ConfirmDialog
+        open={confirmEnable}
+        title="Ligar a sincronização?"
+        confirmLabel="Ligar e sincronizar"
+        busy={toggle.isPending}
+        onClose={() => setConfirmEnable(false)}
+        onConfirm={() => toggle.mutate(true, { onSettled: () => setConfirmEnable(false) })}
+      >
+        <p>{FIRST_SYNC_NOTICE}</p>
+      </ConfirmDialog>
     </div>
   )
 }

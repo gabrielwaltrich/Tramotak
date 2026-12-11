@@ -1,0 +1,94 @@
+{
+ "_comment": "Gerado por src/shared/srs.ts (TZ=UTC, random=0.5). Sequ\u00eancia de respostas a partir de uma carta nova em now=1700000000.",
+ "start": 1700000000,
+ "steps": [
+  {
+   "rating": 3,
+   "now": 1700000000,
+   "state": "learning",
+   "step": 1,
+   "interval": 0,
+   "due": 1700000600,
+   "stability": 2.3065,
+   "difficulty": 2.118103970459015,
+   "lapses": 0
+  },
+  {
+   "rating": 3,
+   "now": 1700000600,
+   "state": "review",
+   "step": 0,
+   "interval": 2,
+   "due": 1700092800,
+   "stability": 2.3065,
+   "difficulty": 2.1112142357853942,
+   "lapses": 0
+  },
+  {
+   "rating": 3,
+   "now": 1700092800,
+   "state": "review",
+   "step": 0,
+   "interval": 11,
+   "due": 1701043200,
+   "stability": 10.971048263078137,
+   "difficulty": 2.1043313908464474,
+   "lapses": 0
+  },
+  {
+   "rating": 2,
+   "now": 1701043200,
+   "state": "review",
+   "step": 0,
+   "interval": 32,
+   "due": 1703808000,
+   "stability": 32.22801850352312,
+   "difficulty": 4.743715608383524,
+   "lapses": 0
+  },
+  {
+   "rating": 3,
+   "now": 1703808000,
+   "state": "review",
+   "step": 0,
+   "interval": 93,
+   "due": 1711843200,
+   "stability": 92.82784750907297,
+   "difficulty": 4.734200262071979,
+   "lapses": 0
+  },
+  {
+   "rating": 1,
+   "now": 1711843200,
+   "state": "relearning",
+   "step": 0,
+   "interval": 4,
+   "due": 1711843800,
+   "stability": 3.658040334707697,
+   "difficulty": 8.254395802878113,
+   "lapses": 1
+  },
+  {
+   "rating": 3,
+   "now": 1711843800,
+   "state": "review",
+   "step": 0,
+   "interval": 4,
+   "due": 1712188800,
+   "stability": 3.658040334707697,
+   "difficulty": 8.241369776372073,
+   "lapses": 1
+  },
+  {
+   "rating": 4,
+   "now": 1712188800,
+   "state": "review",
+   "step": 0,
+   "interval": 12,
+   "due": 1713225600,
+   "stability": 12.397186660935656,
+   "difficulty": 7.63894587710088,
+   "lapses": 1
+  }
+ ]
+}

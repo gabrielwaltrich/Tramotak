@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compareHlc, formatHlc, HlcClock, nodeOf, parseHlc } from '@shared/hlc'
+import { compareHlc, formatHlc, HlcClock, isPlausibleHlc, nodeOf, parseHlc } from '@shared/hlc'
 
 describe('relógio lógico híbrido', () => {
   it('formata e lê de volta, e o texto ordena como o tempo', () => {
@@ -28,7 +28,7 @@ describe('relógio lógico híbrido', () => {
   })
 
   it('o que vem depois de ver outro dispositivo ordena depois dele, mesmo com a hora errada', () => {
-    const fast = new HlcClock('aaaa', null, () => 9_000_000_000_000) // relógio adiantado
+    const fast = new HlcClock('aaaa', null, () => 1_000_000_000_000 + 3 * 3600_000) // relógio adiantado algumas horas
     const slow = new HlcClock('bbbb', null, () => 1_000_000_000_000)
     const fromFast = fast.tick()
     slow.observe(fromFast)
@@ -46,5 +46,23 @@ describe('relógio lógico híbrido', () => {
   it('contador esgotado avança 1 ms em vez de repetir', () => {
     const clock = new HlcClock('aaaa', formatHlc({ ms: 7000, counter: 0xffff, node: 'aaaa' }), () => 7000)
     expect(clock.tick()).toBe('0000000007001-0000-aaaa')
+  })
+
+  it('carimbo no futuro (relógio errado) não adianta o relógio', () => {
+    const clock = new HlcClock('aaaa', null, () => 1_763_500_000_000)
+    clock.tick()
+    const before = clock.current()
+    clock.observe('9999999999999-0000-bbbb')
+    clock.observe('1795036000000-0000-bbbb') // 1 ano à frente
+    expect(clock.current()).toBe(before)
+    expect(isPlausibleHlc('9999999999999-0000-bbbb', 1_763_500_000_000)).toBe(false)
+    expect(isPlausibleHlc('lixo', 1_763_500_000_000)).toBe(false)
+    clock.observe(formatHlc({ ms: 1_763_500_000_000 + 3600_000, counter: 0, node: 'bbbb' })) // 1 h à frente vale
+    expect(clock.current() > before).toBe(true)
+  })
+
+  it('relógio já envenenado no disco é descartado ao iniciar', () => {
+    const clock = new HlcClock('aaaa', '9999999999999-0002-aaaa', () => 1_763_500_000_000)
+    expect(clock.tick().startsWith('1763500000000')).toBe(true)
   })
 })

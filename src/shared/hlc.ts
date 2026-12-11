@@ -13,6 +13,12 @@ export interface Hlc {
 const MS_DIGITS = 13
 const MAX_COUNTER = 0xffff
 
+/**
+ * Quanto um carimbo recebido pode estar à frente do relógio local (docs/SYNC.md §3). Passou disso, o aparelho de origem está
+ * com a hora errada (ou o arquivo foi adulterado): a operação é recusada em vez de adiantar o relógio para sempre.
+ */
+export const HLC_MAX_DRIFT_MS = 24 * 60 * 60 * 1000
+
 /** Os 4 primeiros caracteres hexadecimais do id do dispositivo (desempate determinístico). */
 export const nodeOf = (deviceId: string): string => deviceId.replace(/[^0-9a-f]/gi, '').slice(0, 4).toLowerCase().padEnd(4, '0')
 
@@ -23,6 +29,12 @@ export function formatHlc(h: Hlc): string {
 export function parseHlc(text: string): Hlc | null {
   const m = /^(\d{13})-([0-9a-f]{4})-([0-9a-f]{4})$/.exec(text)
   return m ? { ms: Number(m[1]), counter: parseInt(m[2], 16), node: m[3] } : null
+}
+
+/** O carimbo é bem formado e não está mais de `HLC_MAX_DRIFT_MS` à frente de `now`. */
+export function isPlausibleHlc(text: unknown, now: number): boolean {
+  const h = typeof text === 'string' ? parseHlc(text) : null
+  return h !== null && h.ms <= now + HLC_MAX_DRIFT_MS
 }
 
 /** Maior `hlc` vence; texto igual = nada a fazer. */
@@ -37,7 +49,9 @@ export class HlcClock {
     initial: string | null = null,
     private readonly now: () => number = Date.now
   ) {
-    this.last = (initial && parseHlc(initial)) || { ms: 0, counter: 0, node }
+    // Um relógio já "envenenado" (guardado antes desta proteção) é descartado: o do aparelho volta a valer.
+    const saved = initial ? parseHlc(initial) : null
+    this.last = saved && saved.ms <= now() + HLC_MAX_DRIFT_MS ? saved : { ms: 0, counter: 0, node }
   }
 
   /** Estado a guardar para o próximo início do app. */
@@ -58,6 +72,7 @@ export class HlcClock {
     const r = parseHlc(remote)
     if (!r) return
     const wall = this.now()
+    if (r.ms > wall + HLC_MAX_DRIFT_MS) return // carimbo no futuro: não adianta o relógio
     const top = Math.max(wall, this.last.ms, r.ms)
     if (top === this.last.ms && top === r.ms) this.last = { ms: top, counter: Math.min(Math.max(this.last.counter, r.counter) + 1, MAX_COUNTER), node: this.node }
     else if (top === this.last.ms) this.last = this.bump(this.last)

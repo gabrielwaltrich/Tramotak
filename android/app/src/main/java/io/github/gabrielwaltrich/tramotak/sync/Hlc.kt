@@ -8,6 +8,9 @@ import java.util.Locale
  */
 data class Hlc(val ms: Long, val counter: Int, val node: String)
 
+/** Quanto um carimbo recebido pode estar à frente do relógio local (docs/SYNC.md §3). Passou disso, é recusado. */
+const val HLC_MAX_DRIFT_MS = 24L * 60 * 60 * 1000
+
 object HlcText {
     private val PATTERN = Regex("^(\\d{13})-([0-9a-f]{4})-([0-9a-f]{4})$")
 
@@ -23,6 +26,12 @@ object HlcText {
         deviceId.filter { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }.take(4).lowercase(Locale.ROOT).padEnd(4, '0')
 
     fun compare(a: String, b: String): Int = a.compareTo(b).coerceIn(-1, 1)
+
+    /** O carimbo é bem formado e não está mais de [HLC_MAX_DRIFT_MS] à frente de `now`. */
+    fun isPlausible(text: String, now: Long): Boolean {
+        val h = parse(text) ?: return false
+        return h.ms <= now + HLC_MAX_DRIFT_MS
+    }
 }
 
 class HlcClock(
@@ -30,7 +39,8 @@ class HlcClock(
     initial: String? = null,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    private var last: Hlc = initial?.let(HlcText::parse) ?: Hlc(0, 0, node)
+    // Um relógio já "envenenado" guardado no disco é descartado: o do aparelho volta a valer.
+    private var last: Hlc = initial?.let(HlcText::parse)?.takeIf { it.ms <= now() + HLC_MAX_DRIFT_MS } ?: Hlc(0, 0, node)
 
     fun current(): String = HlcText.format(last)
 
@@ -44,6 +54,7 @@ class HlcClock(
     /** Adianta o relógio ao receber o carimbo de outro dispositivo. */
     fun observe(remote: String) {
         val r = HlcText.parse(remote) ?: return
+        if (r.ms > now() + HLC_MAX_DRIFT_MS) return // carimbo no futuro: não adianta o relógio
         val top = maxOf(now(), last.ms, r.ms)
         last = when {
             top == last.ms && top == r.ms -> Hlc(top, minOf(maxOf(last.counter, r.counter) + 1, MAX_COUNTER), node)

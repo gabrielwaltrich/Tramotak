@@ -48,7 +48,7 @@ android {
 
     sourceSets {
         // Os vetores de sincronização são compartilhados com o desktop (tests/sync-vectors).
-        getByName("test").resources.srcDirs("../../tests/sync-vectors", "../../tests/scan-vectors")
+        getByName("test").resources.srcDirs("../../tests/sync-vectors", "../../tests/scan-vectors", "../../tests/srs-vectors")
     }
 }
 
@@ -69,6 +69,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
+    implementation(libs.androidx.work.runtime)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

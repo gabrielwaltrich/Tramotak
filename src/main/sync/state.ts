@@ -41,6 +41,12 @@ export function initSyncState(db: Database): SyncState {
   return state
 }
 
+/** Descarta o estado em memória (depois de mudar `sync.deviceId`/`sync.hlc` no banco): o próximo uso recarrega do banco. */
+export function reloadSyncState(db: Database): void {
+  states.delete(db)
+  initSyncState(db)
+}
+
 /** Id do dispositivo, já gravado no banco (a sincronização só começa com ele guardado). */
 export function deviceId(db: Database): string {
   persistSyncState(db)
@@ -91,6 +97,7 @@ export function pendingOps(db: Database, limit = 1000): SyncOp[] {
 
 /** Marca como enviado. Se a linha mudou de novo durante o envio (outro `hlc`), a operação nova continua pendente. */
 export function markSent(db: Database, ops: SyncOp[]): void {
-  const del = db.prepare('UPDATE sync_log SET sent = 1 WHERE seq = ? AND hlc = ?')
+  // Imutáveis (revisão, sessão) não precisam guardar o conteúdo depois de enviados: ele já está na tabela própria.
+  const del = db.prepare(`UPDATE sync_log SET sent = 1, d = CASE WHEN e IN ('review', 'study_session') THEN NULL ELSE d END WHERE seq = ? AND hlc = ?`)
   for (const op of ops) del.run(op.seq, op.hlc)
 }

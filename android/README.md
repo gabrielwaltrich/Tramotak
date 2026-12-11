@@ -5,9 +5,21 @@ pelo Google Drive. Plano e marcos: [`docs/PLANO-ANDROID.md`](../docs/PLANO-ANDRO
 
 ## Estado
 
-Esqueleto do marco M2: tema, navegação inferior e o **núcleo de sincronização** (relógio lógico, leitura do log, aplicação com
-resolução de conflitos), testado com os mesmos vetores do desktop (`tests/sync-vectors/`). As telas reais, o login do Google,
-o banco local (Room) e o player entram nos próximos passos.
+Marco M2 em andamento. **Funciona hoje** (testado num aparelho real, Android 16): navegação inferior, Início, Cursos (com capa
+colorida e progresso), página do curso, aula com player Media3 (velocidade, retoma, anotar no ponto, concluir, favoritar),
+Anotações (buscar, editar, apagar), Flashcards com **FSRS-6 idêntico ao do desktop** (`tests/srs-vectors/`) e Ajustes.
+Há um **curso de exemplo** local para conhecer o app sem Drive. Cursos locais nunca entram no log de sincronização.
+
+**Login com o Google** (AppAuth + PKCE, token cifrado no Keystore), seletor de pastas do Drive, importar como curso, streaming
+no player e "Sincronizar agora" estão implementados, e **foram testados num aparelho real** (login, importar 109 aulas do Drive, streaming, sincronizar). O ID do cliente OAuth
+Android está em `android/gradle.properties` (`googleAndroidClientId`); no Google Cloud o cliente precisa ter "Ativar esquema de
+URI personalizado" ligado.
+
+**Prioridade atual:** igualar o app ao desktop sem depender do Drive (ver `docs/ROADMAP-ANDROID.md` §0). Cursos de uma
+**pasta do aparelho** (seletor do Android) já funcionam: importar, tocar vídeo com legenda, revalidar e excluir.
+
+**Ainda falta:** sincronizar baralhos/cartas/revisões (hoje os flashcards ficam só no aparelho); agendamento em segundo plano
+(WorkManager); capa personalizada; PDF; planner, questões, cadernos, mapas, IA e o restante do `docs/PLANO-ANDROID.md`.
 
 ## Compilar
 

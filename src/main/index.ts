@@ -19,11 +19,12 @@ import { registerAiIpc } from './ipc/ai'
 import { registerPdfIpc } from './ipc/pdf'
 import { registerBackupIpc } from './ipc/backup'
 import { createDriveRuntime, registerDriveIpc, type DriveRuntime } from './ipc/drive'
-import { setDriveCacheDir } from './drive/cache'
+import { pruneDriveCache, setDriveCacheDir } from './drive/cache'
 import { registerOnboardingIpc } from './ipc/onboarding'
 import { registerDiagnosticsIpc } from './ipc/diagnostics'
 import { ErrorLog, logFile } from './diagnostics'
 import { applyPendingRestore, autoBackup } from './backup/backup'
+import { startNewSyncIdentity } from './sync/identity'
 import { FolderBackup, withTimeout } from './backup/folder'
 import { getInternal, setInternal } from './db/settings'
 import { startNotifier } from './notifier'
@@ -186,8 +187,11 @@ app.whenReady().then(() => {
   const dbPath = join(userData, 'tramotak.db')
   const errors = captureErrors(logFile(userData))
   const backupsDir = join(userData, 'backups')
-  if (applyPendingRestore(userData, dbPath, backupsDir)) console.log('Backup restaurado')
+  const restored = applyPendingRestore(userData, dbPath, backupsDir)
+  if (restored) console.log('Backup restaurado')
   db = openDatabase(dbPath)
+  // O backup traz o id e a pasta de sincronização do aparelho de origem: este banco passa a ser um dispositivo novo.
+  if (restored) startNewSyncIdentity(db)
   // Cartas estudadas antes do FSRS (ou importadas) ganham a memória calculada pelo histórico.
   const migrated = ensureMemoryStates(db)
   if (migrated) console.log(`FSRS: memória calculada para ${migrated} cartas`)
@@ -218,6 +222,7 @@ app.whenReady().then(() => {
   registerPdfIpc(db)
   folderBackup = new FolderBackup({ db, tmpDir: join(userData, 'backup-tmp') })
   setDriveCacheDir(join(userData, 'drive-cache'))
+  void pruneDriveCache().catch(() => undefined)
   drive = createDriveRuntime(db, join(userData, 'backup-tmp'))
   const canRelaunch = !process.env.APPIMAGE && !process.env.PORTABLE_EXECUTABLE_FILE
   registerDriveIpc(drive, {

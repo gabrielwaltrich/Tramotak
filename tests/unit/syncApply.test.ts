@@ -97,7 +97,7 @@ describe('convergência entre dois dispositivos', () => {
   it('relógio errado de um lado não faz o que veio depois perder', () => {
     const la = seedCourse(a)
     seedCourse(b)
-    at('2030-01-01T00:00:00Z') // A com o relógio adiantado anos
+    at('2025-03-01T16:00:00Z') // A com o relógio adiantado algumas horas
     run(a, "INSERT INTO notes (lesson_id, body_md) VALUES (?, 'do A')", la)
     ship(a, b)
     at('2025-03-01T12:00:00Z') // B com a hora certa, mas já viu o carimbo de A
@@ -169,6 +169,6 @@ describe('convergência entre dois dispositivos', () => {
   })
 
   it('operação de entidade desconhecida (protocolo mais novo) é ignorada sem quebrar', () => {
-    expect(applyRemoteOps(b, [{ e: 'coisa_nova', k: 'x', op: 'put', hlc: '1763500000000-0000-aaaa', d: {} }])).toMatchObject({ applied: 0, stale: 1 })
+    expect(applyRemoteOps(b, [{ e: 'coisa_nova', k: 'x', op: 'put', hlc: '1740000000000-0000-aaaa', d: {} }])).toMatchObject({ applied: 0, stale: 1 })
   })
 })

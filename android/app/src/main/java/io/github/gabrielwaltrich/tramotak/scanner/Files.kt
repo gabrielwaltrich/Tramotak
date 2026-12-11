@@ -1,6 +1,5 @@
 package io.github.gabrielwaltrich.tramotak.scanner
 
-import java.text.Collator
 import java.util.Locale
 
 /** Porta de `src/main/scanner/files.ts`, `naturalSort.ts`, `titles.ts` e `subtitles.ts` do desktop. */
@@ -43,40 +42,39 @@ object Files {
     }
 }
 
-/** Ordenação natural ("2 Aula" antes de "10 Aula"), sem diferenciar maiúsculas nem acentos, como o `Intl.Collator` do desktop. */
-object NaturalSort : Comparator<String> {
-    private val collator: Collator = Collator.getInstance(Locale("pt", "BR")).apply { strength = Collator.PRIMARY }
-    private val CHUNK = Regex("\\d+|\\D+")
+/**
+ * Espaços do `\s` e do `String.prototype.trim` do JavaScript (ECMAScript WhiteSpace + LineTerminator). O `\s` do Java só
+ * casa ASCII e o `trim()` do Kotlin não remove NBSP/BOM: sem isso "1.\u00a0Introdução.mp4" teria título diferente em cada lado.
+ */
+object JsText {
+    const val WS = "\\t\\n\\u000B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF"
+    private val WS_CHAR = Regex("[$WS]")
+    fun trim(s: String): String = s.trim { WS_CHAR.matches(it.toString()) }
+}
 
-    override fun compare(a: String, b: String): Int {
-        val x = CHUNK.findAll(a).map { it.value }.toList()
-        val y = CHUNK.findAll(b).map { it.value }.toList()
-        for (i in 0 until minOf(x.size, y.size)) {
-            val p = x[i]
-            val q = y[i]
-            val c = if (p[0].isDigit() && q[0].isDigit()) {
-                val np = p.trimStart('0').ifEmpty { "0" }
-                val nq = q.trimStart('0').ifEmpty { "0" }
-                if (np.length != nq.length) np.length.compareTo(nq.length) else np.compareTo(nq)
-            } else {
-                collator.compare(p, q)
-            }
-            if (c != 0) return c
-        }
-        return x.size.compareTo(y.size)
+/**
+ * Ordenação natural ("2 Aula" antes de "10 Aula"), sem diferenciar maiúsculas nem acentos. Usa o ICU do Android com
+ * ordenação numérica: é o mesmo motor do `Intl.Collator('pt-BR', {numeric: true, sensitivity: 'base'})` do desktop.
+ */
+object NaturalSort : Comparator<String> {
+    private val collator: android.icu.text.Collator = android.icu.text.Collator.getInstance(android.icu.util.ULocale("pt-BR")).apply {
+        strength = android.icu.text.Collator.PRIMARY
+        (this as android.icu.text.RuleBasedCollator).numericCollation = true
     }
+
+    override fun compare(a: String, b: String): Int = collator.compare(a, b)
 }
 
 object Titles {
-    private val DOT = Regex("^\\s*\\d+(?:\\.\\d+)*\\s*[.)]\\s*")
-    private val DASH = Regex("^\\s*\\d+(?:\\.\\d+)*\\s*[-–—_]\\s*")
+    private val DOT = Regex("^[${JsText.WS}]*\\d+(?:\\.\\d+)*[${JsText.WS}]*[.)][${JsText.WS}]*")
+    private val DASH = Regex("^[${JsText.WS}]*\\d+(?:\\.\\d+)*[${JsText.WS}]*[-–—_][${JsText.WS}]*")
 
     /** Nome sem extensão e sem o prefixo numérico escolhido ("1. Introdução.mp4" → "Introdução"). */
     fun clean(name: String, numbering: Numbering, isFile: Boolean = true): String {
         val base = if (isFile) Files.baseName(name) else name
-        if (numbering == Numbering.NONE) return base.trim().ifEmpty { name }
-        val stripped = base.replace(if (numbering == Numbering.DOT) DOT else DASH, "").trim()
-        return stripped.ifEmpty { base.trim().ifEmpty { name } }
+        if (numbering == Numbering.NONE) return JsText.trim(base).ifEmpty { name }
+        val stripped = JsText.trim(base.replace(if (numbering == Numbering.DOT) DOT else DASH, ""))
+        return stripped.ifEmpty { JsText.trim(base).ifEmpty { name } }
     }
 }
 

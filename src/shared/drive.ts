@@ -68,6 +68,10 @@ export interface SyncStatus {
   pending: number
   /** Operações recebidas que esperam o curso ou o baralho existir aqui. */
   waiting: number
+  /** O mesmo `waiting` por curso (`course: null` = baralhos/cartas); dá para descartar um curso que nunca será importado. */
+  waitingByCourse: { course: string | null; count: number }[]
+  /** Avisos da última rodada (arquivos ilegíveis, relógio errado em outro aparelho…); a sincronização não falhou por causa deles. */
+  warnings: string[]
   devices: SyncDevice[]
   /** Dispositivos que usam um protocolo mais novo (precisa atualizar o app). */
   tooNew: string[]

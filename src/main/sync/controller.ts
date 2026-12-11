@@ -4,6 +4,19 @@ import type { Database } from '../db/database'
 import { getInternal, setInternal } from '../db/settings'
 import { runSync, type SyncSummary, type SyncTransport } from './engine'
 
+const COURSE_OF = "COALESCE(json_extract(d, '$.lesson.c'), json_extract(d, '$.c'), json_extract(d, '$.course'))"
+
+/** Operações adiadas agrupadas pelo curso de que dependem (docs/SYNC.md §6). */
+export function waitingByCourse(db: Database): { course: string | null; count: number }[] {
+  return (db.prepare(`SELECT ${COURSE_OF} AS course, COUNT(*) AS count FROM sync_deferred GROUP BY course ORDER BY (course IS NULL), course`).all() as unknown as { course: string | null; count: number }[])
+}
+
+export function discardWaiting(db: Database, course: string | null): number {
+  const where = course === null ? `${COURSE_OF} IS NULL` : `${COURSE_OF} = ?`
+  const { changes } = db.prepare(`DELETE FROM sync_deferred WHERE ${where}`).run(...(course === null ? [] : [course]))
+  return Number(changes)
+}
+
 /** Estado e execução da sincronização (uma rodada de cada vez). */
 export class SyncController {
   private running: Promise<SyncStatus> | null = null
@@ -30,6 +43,8 @@ export class SyncController {
       error: this.get<string | null>('sync.error', null),
       pending: count('SELECT COUNT(*) AS n FROM sync_log WHERE sent = 0'),
       waiting: count('SELECT COUNT(*) AS n FROM sync_deferred'),
+      waitingByCourse: waitingByCourse(this.db),
+      warnings: this.get<string[]>('sync.warnings', []),
       devices,
       tooNew: this.tooNew
     }
@@ -44,6 +59,11 @@ export class SyncController {
     const clean = nickname.trim().slice(0, 40)
     if (!clean) throw new Error('Dê um nome para este dispositivo')
     setInternal(this.db, 'sync.nickname', clean)
+  }
+
+  /** Descarta o que espera por um curso que nunca será importado aqui (`null`: baralhos e cartas sem curso). */
+  discardWaiting(course: string | null): number {
+    return discardWaiting(this.db, course)
   }
 
   /** Há o que enviar (para sincronizar ao fechar o app). */
@@ -62,6 +82,7 @@ export class SyncController {
       if (!this.connected()) throw new Error('Conecte ao Google Drive para sincronizar.')
       const summary: SyncSummary = await runSync(this.db, this.transport(), { nickname: this.status().nickname })
       this.tooNew = summary.tooNew
+      setInternal(this.db, 'sync.warnings', summary.warnings)
       setInternal(this.db, 'sync.error', null)
     } catch (error) {
       setInternal(this.db, 'sync.error', error instanceof Error ? error.message : String(error))

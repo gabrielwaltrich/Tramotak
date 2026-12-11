@@ -27,7 +27,7 @@ export function lessonOriginalPath(db: Database, lessonId: number): string {
     // Curso do Drive: a cópia local só existe depois de baixada (ver `localLessonPath`).
     const remote = remoteFileOfLesson(db, lessonId)
     if (!remote) throw new Error('Arquivo do Drive não encontrado. Revalide o curso.')
-    return remoteCachePath(remote.fileId, row.rel)
+    return remoteCachePath(remote.fileId, row.rel, remote.version)
   }
   return resolveInside(row.root, row.rel)
 }
@@ -55,7 +55,7 @@ export function assetFilePath(db: Database, assetId: number): string {
   if (isDriveRoot(row.root)) {
     const remote = remoteFileOfAsset(db, assetId)
     if (!remote) throw new Error('Arquivo do Drive não encontrado. Revalide o curso.')
-    return remoteCachePath(remote.fileId, row.rel)
+    return remoteCachePath(remote.fileId, row.rel, remote.version)
   }
   return resolveInside(row.root, row.rel)
 }

@@ -1,4 +1,4 @@
-import { SYNC_TRIGGERS_SQL } from './syncTriggers'
+import { SYNC_CARD_BASE_SQL, SYNC_TRIGGERS_SQL } from './syncTriggers'
 /**
  * Migrations em ordem. A versão aplicada fica em `PRAGMA user_version`.
  * Nunca edite uma migration já publicada: crie uma nova no fim da lista.
@@ -501,5 +501,7 @@ export const MIGRATIONS: string[] = [
   );
   `,
   /* 19 — gatilhos de sync (db/syncTriggers.ts): `sync_id` nas tabelas sincronizáveis e registro das mudanças. */
-  SYNC_TRIGGERS_SQL
+  SYNC_TRIGGERS_SQL,
+  /* 20 — ponto de partida do agendamento da carta (cartas importadas com estado sem revisões que o expliquem). */
+  SYNC_CARD_BASE_SQL
 ]

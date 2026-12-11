@@ -14,6 +14,8 @@ import type {
 import { extname } from 'node:path'
 import { applyTitleRules, normalizeTitleRules, OFF_RULES, type TitleRules } from '@shared/titleRules'
 import { cleanTitle } from '../scanner/titles'
+import { parkSyncRows } from '../sync/park'
+import { withoutSyncLog } from '../sync/state'
 import { transaction, type Database } from './database'
 
 export interface NewCourse {
@@ -282,8 +284,16 @@ export function getCourseCover(db: Database, courseId: number): Uint8Array | nul
   return row?.image ?? null
 }
 
+/**
+ * Tira o curso da biblioteca deste aparelho. Não é uma exclusão para os outros dispositivos: as anotações e o progresso
+ * ficam guardados para quando o curso voltar, e nenhuma exclusão vai para o log de sincronização (docs/SYNC.md §6).
+ */
 export function deleteCourse(db: Database, courseId: number): void {
-  db.prepare('DELETE FROM courses WHERE id = ?').run(courseId)
+  const course = db.prepare('SELECT root_path AS root FROM courses WHERE id = ?').get(courseId) as { root: string } | undefined
+  transaction(db, () => {
+    if (course) parkSyncRows(db, course.root)
+    withoutSyncLog(db, () => db.prepare('DELETE FROM courses WHERE id = ?').run(courseId))
+  })
 }
 
 /**
@@ -291,6 +301,11 @@ export function deleteCourse(db: Database, courseId: number): void {
  * Aulas que continuam existindo mantêm id, progresso e anotações.
  */
 export function revalidateCourse(db: Database, courseId: number, scan: ScanResult): RevalidateResult {
+  const course = db.prepare('SELECT root_path AS root FROM courses WHERE id = ?').get(courseId) as { root: string } | undefined
+  // Leitura incompleta do Drive (pasta ilegível, limite estourado): as aulas "que sumiram" podem só não ter sido vistas.
+  if (course?.root.startsWith('gdrive:') && scan.warnings.some((w) => w.code === 'unreadable')) {
+    throw new Error('Não foi possível ler todas as pastas do curso no Drive agora. Nada foi alterado; tente de novo em instantes.')
+  }
   const w = prepareWriters(db)
   const existingModules = new Map(
     (db.prepare('SELECT id, rel_path AS relPath FROM modules WHERE course_id = ?').all(courseId) as unknown as {
@@ -358,13 +373,16 @@ export function revalidateCourse(db: Database, courseId: number, scan: ScanResul
     saveModules(scan.modules, null)
 
     // Aulas primeiro: as mantidas já foram movidas para os módulos novos antes de apagar os antigos.
-    for (const l of existingLessons.values()) {
-      if (!keptLessons.has(l.id)) {
+    // A aula que sumiu não é uma exclusão para os outros dispositivos: anotações e progresso dela ficam guardados.
+    const gone = [...existingLessons.entries()].filter(([, l]) => !keptLessons.has(l.id))
+    if (course && gone.length > 0) parkSyncRows(db, course.root, gone.map(([rel]) => rel))
+    withoutSyncLog(db, () => {
+      for (const [, l] of gone) {
         deleteLesson.run(l.id)
         result.removed++
       }
-    }
-    for (const id of existingModules.values()) if (!keptModules.has(id)) deleteModule.run(id)
+      for (const id of existingModules.values()) if (!keptModules.has(id)) deleteModule.run(id)
+    })
 
     db.prepare('UPDATE courses SET structure = ?, updated_at = unixepoch() WHERE id = ?').run(scan.structure, courseId)
     // O scan traz títulos no padrão; as regras do curso, se houver, valem por cima.

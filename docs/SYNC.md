@@ -27,12 +27,20 @@ Relógio lógico híbrido (HLC): `<ms físico>-<contador>-<device_id curto>`, co
 adianta o relógio local, então mudanças feitas "depois" de ver outras sempre ordenam depois, mesmo com a hora do aparelho
 errada. Desempate determinístico pelo `device_id`.
 
+**Limite de adiantamento:** um carimbo recebido com `ms` mais de **24 h** à frente do relógio local (ou malformado) é
+**recusado**: a operação é ignorada e contada ("N operações ignoradas"), e o relógio **não** salta. Um relógio guardado
+(`sync.hlc`) acima desse limite é descartado ao iniciar. Vale igual nos dois lados (`HLC_MAX_DRIFT_MS`); vetores
+`tests/sync-vectors/hardening.json`.
+
 ## 4. Operações e arquivos
 
-Pasta `Tramotak Sync` (criada por cada dispositivo na raiz do seu Drive, com o nome `Tramotak Sync · <apelido do aparelho>`):
+Pasta `Tramotak Sync` (criada por cada dispositivo na raiz do seu Drive, com o nome `Tramotak Sync · <8 primeiros caracteres do device_id>`; o apelido fica só no `meta.json`):
 
-- `log-000001.jsonl`, `log-000002.jsonl`… — só acrescenta linhas; roda para um novo arquivo a cada ~2 MB.
-- `snapshot.json.gz` — estado completo até uma posição, gerado de vez em quando para um aparelho novo começar rápido.
+- `log-<hlc da primeira operação>-<8 hex aleatórios>.jsonl` — um arquivo **novo por envio**, nunca sobrescrito. O sufixo
+  aleatório garante nome único: um reenvio depois de uma resposta perdida jamais repete o nome de outro arquivo.
+- `snapshot-<hlc>-<8 hex>.jsonl` — estado completo (a última operação de cada `(e,k)`), gerado pelo dono da pasta quando ela
+  passa de 50 `log-*`. A primeira linha é `{"snapshot":1,"dev":…,"covers":[nomes dos logs que ele substitui]}`; as demais são
+  operações com `dev` = dono. Depois de gravá-lo, o dono apaga os logs cobertos e o snapshot anterior.
 - `meta.json` — `{ device_id, apelido, versao_do_protocolo, versao_do_app, ultimo_log, ultimo_snapshot }`.
 
 Cada linha de log:
@@ -45,11 +53,18 @@ Cada linha de log:
 - Resolução: **por linha, a maior `hlc` vence.** `del` vence `put` mais antigo; um `put` mais novo "ressuscita".
 - Exceções por entidade na §5 (união de eventos, máximo, etc.).
 
-Leitura: para cada outra pasta `Tramotak Sync · *` visível, lê `meta.json`, compara com o cursor guardado
-(`sync_cursors(device_id, arquivo, byte)`), baixa só o que falta (Range) e aplica **em uma transação**.
-Escrita: cada envio cria um arquivo novo `log-<hlc da primeira operação>.jsonl` (no Drive não há *append* e arquivos já
-enviados nunca mudam). O cursor de quem lê é só a lista de nomes já aplicados. A compactação dos arquivos pequenos e o
-*snapshot* ficam para depois.
+Leitura: para cada outra pasta `Tramotak Sync · *` do próprio usuário, lê `meta.json` e os arquivos ainda não lidos. O
+cursor (`sync_cursors(device_id, file)`) guarda o **id do arquivo no Drive** (não o nome: o Drive aceita nomes repetidos) e
+só avança depois de aplicar (transação). Só o **snapshot mais novo** de cada par vale: ele é lido primeiro e os logs que
+`covers` lista não precisam ser baixados; os demais logs são lidos em ordem de nome (baixados com até 4 em paralelo, aplicados
+em ordem). Cursor de arquivo que sumiu da pasta é apagado. Erro ao ler **um** arquivo é registrado ("N arquivos não puderam
+ser lidos"), o arquivo é tentado na rodada seguinte e **a rodada continua** (as outras pastas e o envio acontecem sempre).
+Escrita: cada envio cria um arquivo novo (no Drive não há *append*; arquivos já enviados nunca mudam).
+
+Limites de quem lê (um arquivo de outro dispositivo nunca é confiável): arquivo > 32 MB é ignorado sem baixar (usa o `size`
+da listagem); no máximo 256 MB por rodada (o resto fica para a próxima); no máximo 250 mil operações por arquivo; linha
+cujo `dev` ≠ `meta.device` da pasta é descartada; `meta.json` precisa ter `device` (32 hex) e `protocol` inteiro em 1..1000.
+Só são aceitas pastas **do próprio usuário** (`ownedByMe`): pasta compartilhada por terceiros não é um dispositivo.
 
 ## 5. Entidades
 
@@ -59,8 +74,8 @@ enviados nunca mudam). O cursor de quem lê é só a lista de nomes já aplicado
 | `lesson_progress` | `lesson_progress` | linha inteira: maior `hlc` (quem desmarca "concluída" espera que isso valha nos dois lados) |
 | `note` | `notes` | maior `hlc` |
 | `pdf_highlight` | `pdf_highlights` | maior `hlc` |
-| `deck`, `card` | `decks`, `cards` | conteúdo (frente/verso/opções): maior `hlc`. **Agendamento (estado FSRS) não viaja como campo**: é recalculado das revisões |
-| `review` | `reviews` | **união** por `sync_id` (imutável); ao aplicar, reaplica as revisões da carta em ordem e atualiza o estado |
+| `deck`, `card` | `decks`, `cards` | conteúdo (frente/verso/opções): maior `hlc`. **Agendamento (estado FSRS) não viaja como campo**: é recalculado das revisões, a partir do `base` da carta (abaixo). `options` do baralho é normalizado ao aplicar |
+| `review` | `reviews` | **união** por `sync_id` (imutável); ao aplicar, **sempre** refaz o agendamento da carta (base + revisões posteriores a ele, em ordem) |
 | `task`, `study_plan`, `plan_lesson` | `tasks`, `study_plans`, `plan_lessons` | maior `hlc` |
 | `lesson_review` | `lesson_reviews` | maior `hlc` |
 | `question_bank`, `question` | `question_banks`, `questions` | maior `hlc` |
@@ -70,6 +85,22 @@ enviados nunca mudam). O cursor de quem lê é só a lista de nomes já aplicado
 | `study_session` | `study_sessions` | **união** (imutável); alimenta metas e progresso |
 | `setting` | meta diária, Pomodoro, revisão, aparência (lista fixa, **sem** chaves e caminhos) | maior `hlc` |
 | `ai_chat`, `course_chat` | conversas | maior `hlc` |
+
+**Ponto de partida do agendamento (`base`).** Carta normal começa "nova" e o estado é a repetição das revisões. Carta cujo
+`reps` as revisões não explicam (importada de pacote, reiniciada) ganha `cards.sched_base_json` (migração 20), gravado no
+início de cada rodada ou antes de uma revisão remota entrar, e o `put` da carta passa a levar
+`d.base = {state, step, interval, due, reps, lapses, last, stability, difficulty, at}`, onde `at` é o `reviewed_at` mais
+recente das revisões que o estado já inclui. Todos os lados repetem **só as revisões com `reviewed_at > base.at`**, ordenadas
+por `(reviewed_at, sync_id)`, partindo de `base` (ou de carta nova se não houver). Reiniciar a carta apaga o `base` local
+(um novo é gravado no próximo sync). Vetor: `tests/sync-vectors/flashcards.json`. O Android ainda não aplica cartas
+(§8): guarda as operações (`sync_deferred`) e o vetor traz `"requires": "flashcards"`.
+
+**Exclusões.** `del` vence `put` mais antigo. "Sair da biblioteca deste aparelho" **não é exclusão**: excluir um curso ou uma
+aula que sumiu na revalidação **não** registra `del` das anotações; a última versão das anotações/progresso daquele curso
+vai para `sync_deferred` e volta sozinha quando o curso é importado de novo (o mesmo carimbo vale de novo nas adiadas). A
+revalidação de curso do Drive com qualquer pasta ilegível ou limite estourado é **abortada sem tocar no banco**. Anotação
+apagada de propósito pelo usuário continua gerando `del`. Um `del` de baralho/carta apaga das adiadas as cartas/revisões
+que dependiam dele, e uma dependente que chega depois da exclusão é descartada (nunca fica esperando).
 
 Não sincronizam: `lessons`/`modules`/`lesson_assets` (reconstruídos pelo scan do Drive de cada lado), `transcripts` (grandes;
 cada lado transcreve ou recebe como arquivo opcional numa versão futura), `course_chunks`, `chunk_sources`, `search_index`,
@@ -88,11 +119,21 @@ cada lado transcreve ou recebe como arquivo opcional numa versão futura), `cour
 
 ## 7. Falhas e segurança
 
+- **Entidade conhecida mas ainda não suportada** (Android: `deck`, `card`, `review`, `study_session`) é guardada em
+  `sync_deferred` sem aplicar e entra quando o applier existir (`retryDeferred`); subir `APPLIERS_VERSION` zera os cursores
+  para reler o histórico (aplicar é idempotente). Entidade **desconhecida** (protocolo mais novo) é ignorada.
+- **Restaurar backup:** o backup traz `sync.deviceId`/pasta do aparelho de origem. Ao restaurar, o banco vira um dispositivo
+  **novo** (id novo, pasta nova, cursores zerados, todo o estado marcado `sent = 0`). A pasta antiga passa a ser lida como a de
+  qualquer outro dispositivo, o que devolve as edições feitas depois do backup e permite clonar para outro computador.
 - Operações desconhecidas (versão nova do protocolo) são guardadas e ignoradas, não descartadas; `meta.versao_do_protocolo`
   maior que a suportada pausa a sincronização com aviso "atualize o app".
 - Download interrompido: o cursor só avança depois de aplicar com sucesso (transação).
 - Token expirado/revogado: sincronização para com mensagem clara, nunca apaga dados locais.
 - Exclusão remota de uma pasta de sync: o dispositivo recria o seu log a partir do estado local (um `snapshot` completo).
+- `sync_log` guarda o conteúdo (`d`) só até o envio nas entidades imutáveis (`review`, `study_session`): depois fica só o
+  carimbo, e snapshots/reenvios reconstroem o conteúdo das tabelas próprias.
+- Operações adiadas: contador agrupado por curso no `status()` (`waitingByCourse`) e opção de descartar um curso que nunca
+  será importado.
 - Nada sai do Drive da própria pessoa; o conteúdo dos logs não é cifrado além do que o Google já faz (decisão a rever: opção
   de senha para cifrar os logs).
 
@@ -100,7 +141,8 @@ cada lado transcreve ou recebe como arquivo opcional numa versão futura), `cour
 
 Feito: relógio, migrações, gatilhos, aplicação com conflitos e *replay* de revisões, motor de rodada (`runSync`), transporte pelo
 Drive, painel em Configurações → Google Drive, vetores compartilhados. Entidades já sincronizadas: anotações, progresso,
-baralhos, cartas, revisões e sessões de estudo. Faltam as demais (§5) e a compactação.
+baralhos, cartas, revisões e sessões de estudo, com compactação (`snapshot-*`). Faltam as demais (§5). No Android: anotações e
+progresso aplicados; a compactação (escrita de snapshot e remoção de logs) ainda não é feita pelo Android (ele **lê** snapshots).
 
 ## 9. Fases de implementação (desktop)
 

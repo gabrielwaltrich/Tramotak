@@ -12,7 +12,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class DriveTest {
     private fun file(id: String, name: String, size: Long = 100, mime: String = "video/mp4") = DriveFile(id, name, mime, size, "v-$id", 1000)
     private fun folder(id: String, name: String) = DriveFile(id, name, FOLDER_MIME, 0, "", 0)
@@ -37,6 +40,19 @@ class DriveTest {
         assertEquals("a", tree.remote["1. Introdução/1. Boas-vindas.mp4"]?.fileId)
         assertEquals("b", tree.remote["1. Introdução/2. Conceitos.mp4"]?.fileId) // nome repetido: fica o primeiro
         assertNull(tree.remote["notas.tmp"])
+    }
+
+    @Test
+    fun falhaAoListarUmaSubpastaAbortaALeituraEmVezDeDevolverUmaArvoreParcial() = runTest {
+        val drive = object : DriveSource {
+            override suspend fun children(folderId: String): List<DriveFile> = when (folderId) {
+                "root" -> listOf(folder("m1", "1. Intro"), folder("m2", "2. Proibida"))
+                "m1" -> listOf(file("a", "a.mp4"))
+                else -> throw IllegalStateException("403")
+            }
+        }
+        val e = runCatching { readDriveTree(drive, "root") }.exceptionOrNull()
+        assertNotNull("uma árvore parcial faria o app achar que as aulas sumiram", e)
     }
 
     @Test

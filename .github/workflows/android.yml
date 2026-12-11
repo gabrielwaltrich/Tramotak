@@ -3,9 +3,9 @@ name: Android
 on:
   push:
     branches: [main]
-    paths: ['android/**', 'tests/sync-vectors/**', '.github/workflows/android.yml']
+    paths: ['android/**', 'tests/sync-vectors/**', 'tests/scan-vectors/**', 'src/shared/hlc.ts', 'src/main/sync/**', 'src/main/db/syncTriggers.ts', 'docs/SYNC.md', '.github/workflows/android.yml']
   pull_request:
-    paths: ['android/**', 'tests/sync-vectors/**', '.github/workflows/android.yml']
+    paths: ['android/**', 'tests/sync-vectors/**', 'tests/scan-vectors/**', 'src/shared/hlc.ts', 'src/main/sync/**', 'src/main/db/syncTriggers.ts', 'docs/SYNC.md', '.github/workflows/android.yml']
   workflow_dispatch:
 
 jobs:
@@ -17,13 +17,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      # O Gradle vem do wrapper do repositório (android/gradle/wrapper): a versão deixa de viver só neste arquivo.
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.10.2
       - name: Testes unitários (inclui os vetores de sincronização compartilhados com o desktop)
-        run: gradle -p android testDebugUnitTest --no-daemon
+        run: ./android/gradlew -p android testDebugUnitTest --no-daemon
+      - name: Lint do Android
+        run: ./android/gradlew -p android lintDebug --no-daemon
       - name: APK de depuração
-        run: gradle -p android assembleDebug --no-daemon
+        run: ./android/gradlew -p android assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: tramotak-android-debug

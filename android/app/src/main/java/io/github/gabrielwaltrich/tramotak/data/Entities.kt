@@ -16,6 +16,8 @@ data class CourseEntity(
     val numbering: String,
     val addedAt: Long,
     val lastOpenedAt: Long? = null,
+    /** Imagem escolhida pelo usuário (arquivo no armazenamento do app); só neste aparelho. */
+    val coverPath: String? = null,
 )
 
 @Entity(tableName = "modules", indices = [Index("courseId")])
@@ -89,3 +91,45 @@ data class SyncCursorEntity(val deviceId: String, val file: String)
 
 @Entity(tableName = "kv")
 data class KvEntity(@PrimaryKey val key: String, val value: String)
+
+// ── Flashcards (locais por enquanto: a sincronização de baralhos/cartas/revisões ainda não está no Android) ──
+
+@Entity(tableName = "decks")
+data class DeckEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val retention: Double = 0.9,
+    val newPerDay: Int = 20,
+    val reviewsPerDay: Int = 200,
+    val createdAt: Long,
+)
+
+@Entity(tableName = "cards", indices = [Index("deckId", "due")])
+data class CardEntity(
+    @PrimaryKey val id: String,
+    val deckId: String,
+    val front: String,
+    val back: String,
+    val state: String = "new",
+    val step: Int = 0,
+    val intervalDays: Int = 0,
+    val due: Long = 0,
+    val reps: Int = 0,
+    val lapses: Int = 0,
+    val lastReviewAt: Long? = null,
+    val stability: Double? = null,
+    val difficulty: Double? = null,
+    val createdAt: Long,
+)
+
+@Entity(tableName = "reviews", indices = [Index("cardId"), Index("reviewedAt")])
+data class ReviewEntity(
+    @PrimaryKey val id: String,
+    val cardId: String,
+    val rating: Int,
+    val reviewedAt: Long,
+    val stateBefore: String,
+    val intervalBefore: Int,
+)
+
+data class DeckCounts(val deckId: String, val total: Int, val fresh: Int, val due: Int)
