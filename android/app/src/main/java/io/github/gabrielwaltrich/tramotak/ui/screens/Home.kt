@@ -13,9 +13,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.gabrielwaltrich.tramotak.TramotakApp
@@ -33,8 +36,9 @@ fun HomeScreen(app: TramotakApp, nav: Nav, modifier: Modifier) {
     val notes by repo.allNotes().collectAsState(emptyList())
     val due by repo.dueTotal().collectAsState(0)
     val reviewed by repo.reviewsToday().collectAsState(0)
-    val lesson by produceState<io.github.gabrielwaltrich.tramotak.data.LessonEntity?>(null, last) {
-        value = last?.let { repo.lesson(it.courseId, it.lessonRel) }
+    var lesson by remember { mutableStateOf<io.github.gabrielwaltrich.tramotak.data.LessonEntity?>(null) }
+    LaunchedEffect(last) {
+        lesson = last?.let { repo.lesson(it.courseId, it.lessonRel) }
     }
     val greeting = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) { in 5..11 -> "Bom dia"; in 12..17 -> "Boa tarde"; else -> "Boa noite" }
 

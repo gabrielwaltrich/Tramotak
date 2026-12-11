@@ -14,9 +14,11 @@ import kotlinx.coroutines.launch
 import io.github.gabrielwaltrich.tramotak.auth.AuthStatus
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -49,7 +51,8 @@ fun SettingsScreen(app: TramotakApp, modifier: Modifier) {
                 }
             }
             Section("Sincronização") {
-                val lastAt by produceState<String?>(null, result, syncing) { value = app.db.sync().kv("sync.lastAt") }
+                var lastAt by remember { mutableStateOf<String?>(null) }
+                LaunchedEffect(result, syncing) { lastAt = app.db.sync().kv("sync.lastAt") }
                 lastAt?.toLongOrNull()?.let { Text("Última sincronização: " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(it * 1000)), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Text("Também sincroniza sozinho a cada 30 minutos, com rede.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("$pending ${if (pending == 1) "mudança aguardando envio" else "mudanças aguardando envio"}.")

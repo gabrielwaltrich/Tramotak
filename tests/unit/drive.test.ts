@@ -78,7 +78,7 @@ describe('curso no Drive', () => {
 
     const lesson = db.prepare("SELECT id FROM lessons WHERE rel_path = '1. Introdução/1. Boas-vindas.mp4'").get() as { id: number }
     expect(remoteFileOfLesson(db, lesson.id)).toMatchObject({ fileId: 'a', courseId: id })
-    expect(lessonOriginalPath(db, lesson.id)).toMatch(/tramotak-drive-test\/a-[0-9a-f]{8}\.mp4$/)
+    expect(lessonOriginalPath(db, lesson.id)).toMatch(/tramotak-drive-test[\\/]a-[0-9a-f]{8}\.mp4$/)
 
     const asset = db.prepare("SELECT id FROM lesson_assets WHERE rel_path LIKE '%.srt'").get() as { id: number }
     expect(remoteFileOfAsset(db, asset.id)).toMatchObject({ fileId: 'a-sub' })
