@@ -35,6 +35,8 @@ import io.github.gabrielwaltrich.tramotak.ui.screens.DrivePickerScreen
 import io.github.gabrielwaltrich.tramotak.ui.screens.HomeScreen
 import io.github.gabrielwaltrich.tramotak.ui.screens.LessonScreen
 import io.github.gabrielwaltrich.tramotak.ui.screens.NotesScreen
+import io.github.gabrielwaltrich.tramotak.ui.screens.PomodoroScreen
+import io.github.gabrielwaltrich.tramotak.ui.screens.ProgressScreen
 import io.github.gabrielwaltrich.tramotak.ui.screens.ReviewScreen
 import io.github.gabrielwaltrich.tramotak.ui.screens.SettingsScreen
 import io.github.gabrielwaltrich.tramotak.ui.screens.StudyScreen
@@ -56,6 +58,8 @@ sealed interface Detail {
     data class Deck(val id: String) : Detail
     data class Study(val deckId: String) : Detail
     data object DrivePicker : Detail
+    data object Progress : Detail
+    data object Pomodoro : Detail
 }
 
 private val DetailStackSaver = listSaver<List<Detail>, String>(
@@ -67,6 +71,8 @@ private val DetailStackSaver = listSaver<List<Detail>, String>(
                 is Detail.Deck -> "deck\u0000${d.id}"
                 is Detail.Study -> "study\u0000${d.deckId}"
                 Detail.DrivePicker -> "drivePicker"
+                Detail.Progress -> "progress"
+                Detail.Pomodoro -> "pomodoro"
             }
         }
     },
@@ -79,6 +85,8 @@ private val DetailStackSaver = listSaver<List<Detail>, String>(
                 "deck" -> p.getOrNull(1)?.let { Detail.Deck(it) }
                 "study" -> p.getOrNull(1)?.let { Detail.Study(it) }
                 "drivePicker" -> Detail.DrivePicker
+                "progress" -> Detail.Progress
+                "pomodoro" -> Detail.Pomodoro
                 else -> null
             }
         }
@@ -106,6 +114,8 @@ fun TramotakApp(app: TramotakApp, initialTab: Tab = Tab.Home) {
             is Detail.Deck -> DeckScreen(app, detail.id, nav)
             is Detail.Study -> StudyScreen(app, detail.deckId, nav)
             Detail.DrivePicker -> DrivePickerScreen(app, nav)
+            Detail.Progress -> ProgressScreen(app, nav)
+            Detail.Pomodoro -> PomodoroScreen(app, nav)
         }
         return
     }

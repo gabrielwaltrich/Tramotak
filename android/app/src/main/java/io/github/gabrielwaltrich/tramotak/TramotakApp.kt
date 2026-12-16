@@ -12,6 +12,7 @@ import io.github.gabrielwaltrich.tramotak.data.Repository
 import io.github.gabrielwaltrich.tramotak.data.SyncRecorder
 import io.github.gabrielwaltrich.tramotak.sync.DeviceState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 /** Dono do banco e do repositório; vive enquanto o processo viver. */
@@ -29,6 +30,8 @@ class TramotakApp : Application() {
     lateinit var auth: AuthManager
         private set
     lateinit var drive: DriveApi
+        private set
+    lateinit var pomodoro: io.github.gabrielwaltrich.tramotak.pomodoro.PomodoroController
         private set
 
     val syncGate = io.github.gabrielwaltrich.tramotak.background.SyncGate()
@@ -54,6 +57,8 @@ class TramotakApp : Application() {
         repo = Repository(db, SyncRecorder(db.sync(), device.clock))
         auth = AuthManager(this, BuildConfig.GOOGLE_CLIENT_ID, TokenStore(getSharedPreferences("auth", Context.MODE_PRIVATE), KeystoreCipher.create()))
         drive = DriveApi(auth)
+        pomodoro = io.github.gabrielwaltrich.tramotak.pomodoro.PomodoroController(this, db, repo, appScope)
+        appScope.launch { pomodoro.load() }
         // Agendar não pode derrubar o app (nem os testes, onde o WorkManager não está inicializado).
         runCatching { io.github.gabrielwaltrich.tramotak.background.SyncScheduler.schedule(this) }
     }
