@@ -47,7 +47,9 @@ class TramotakApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        db = Room.databaseBuilder(this, AppDatabase::class.java, "tramotak.db").addMigrations(io.github.gabrielwaltrich.tramotak.data.MIGRATION_1_2).build()
+        db = Room.databaseBuilder(this, AppDatabase::class.java, "tramotak.db")
+            .addMigrations(io.github.gabrielwaltrich.tramotak.data.MIGRATION_1_2, io.github.gabrielwaltrich.tramotak.data.MIGRATION_2_3)
+            .build()
         device = runBlocking(Dispatchers.IO) { DeviceState.load(db) }
         repo = Repository(db, SyncRecorder(db.sync(), device.clock))
         auth = AuthManager(this, BuildConfig.GOOGLE_CLIENT_ID, TokenStore(getSharedPreferences("auth", Context.MODE_PRIVATE), KeystoreCipher.create()))

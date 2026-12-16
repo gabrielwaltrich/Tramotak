@@ -1,29 +1,30 @@
 package io.github.gabrielwaltrich.tramotak.ui.screens
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Checkbox
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import io.github.gabrielwaltrich.tramotak.TramotakApp
 import io.github.gabrielwaltrich.tramotak.data.LessonEntity
 import io.github.gabrielwaltrich.tramotak.data.ModuleEntity
+import io.github.gabrielwaltrich.tramotak.data.ProgressEntity
 import io.github.gabrielwaltrich.tramotak.ui.Detail
 import io.github.gabrielwaltrich.tramotak.ui.Nav
 import kotlinx.coroutines.launch
@@ -52,6 +54,7 @@ fun CourseScreen(app: TramotakApp, id: String, nav: Nav) {
     var title by remember { mutableStateOf("") }
     var modules by remember { mutableStateOf(listOf<ModuleEntity>()) }
     var lessons by remember { mutableStateOf(listOf<LessonEntity>()) }
+    var query by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf(false) }
     var alsoOthers by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -65,6 +68,7 @@ fun CourseScreen(app: TramotakApp, id: String, nav: Nav) {
         }
     }
     val progress by repo.progressOf(id).collectAsState(emptyList())
+    val progressByRel = remember(progress) { progress.associateBy { it.lessonRel } }
 
     LaunchedEffect(id) {
         val c = repo.course(id)
@@ -74,6 +78,11 @@ fun CourseScreen(app: TramotakApp, id: String, nav: Nav) {
         lessons = repo.lessons(id)
         repo.touchCourse(id)
     }
+
+    val filteredLessons = remember(lessons, query) {
+        if (query.isBlank()) lessons else lessons.filter { it.title.contains(query, ignoreCase = true) }
+    }
+    val byModule = remember(filteredLessons) { filteredLessons.groupBy { it.moduleId } }
 
     Scaffold(topBar = {
         BackBar(title, nav) {
@@ -102,16 +111,21 @@ fun CourseScreen(app: TramotakApp, id: String, nav: Nav) {
             }
         }
     }) { inner ->
-        // Aulas soltas primeiro, depois cada módulo (sub-módulos achatados com o nome do pai).
-        val byModule = lessons.groupBy { it.moduleId }
         LazyColumn(Modifier.padding(inner)) {
-            message?.let { m -> item { Text(m, Modifier.padding(16.dp, 8.dp), color = MaterialTheme.colorScheme.primary) } }
-            byModule[null]?.let { loose -> items(loose.size) { LessonRow(loose[it], progress, id, nav) } }
+            if (lessons.size > 12) item(key = "__search__") {
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(16.dp, 8.dp), placeholder = { Text("Filtrar aulas") }, singleLine = true)
+            }
+            message?.let { m -> item(key = "__msg__") { Text(m, Modifier.padding(16.dp, 8.dp), color = MaterialTheme.colorScheme.primary) } }
+            byModule[null]?.let { loose ->
+                items(loose, key = { it.relPath }) { LessonRow(it, progressByRel[it.relPath], id, nav) }
+            }
             for (m in modules) {
                 val ls = byModule[m.id].orEmpty()
                 if (ls.isEmpty()) continue
-                item { Text(m.title, Modifier.padding(16.dp, 16.dp, 16.dp, 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) }
-                items(ls.size) { LessonRow(ls[it], progress, id, nav) }
+                item(key = "mod-${m.id}") {
+                    Text(m.title, Modifier.padding(16.dp, 16.dp, 16.dp, 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                }
+                items(ls, key = { it.relPath }) { LessonRow(it, progressByRel[it.relPath], id, nav) }
             }
         }
     }
@@ -120,7 +134,7 @@ fun CourseScreen(app: TramotakApp, id: String, nav: Nav) {
         title = { Text("Excluir este curso?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Tira o curso, o progresso e as anotações deste aparelho. Os arquivos no Drive não são tocados.")
+                Text("Tira o curso, o progresso e as anotações deste aparelho. Os arquivos originais não são tocados.")
                 if (id.startsWith(io.github.gabrielwaltrich.tramotak.data.DRIVE_ROOT_PREFIX)) Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(alsoOthers, { alsoOthers = it })
                     Text("Apagar também as anotações nos outros aparelhos")
@@ -133,17 +147,17 @@ fun CourseScreen(app: TramotakApp, id: String, nav: Nav) {
 }
 
 @Composable
-private fun LessonRow(l: LessonEntity, progress: List<io.github.gabrielwaltrich.tramotak.data.ProgressEntity>, course: String, nav: Nav) {
-    val p = progress.firstOrNull { it.lessonRel == l.relPath }
+private fun LessonRow(l: LessonEntity, p: ProgressEntity?, course: String, nav: Nav) {
     Row(
         Modifier.fillMaxWidth().clickable { nav.open(Detail.Lesson(course, l.relPath, p?.positionSec)) }.padding(16.dp, 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            if (p?.completedAt != null) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked, contentDescription = if (p?.completedAt != null) "Concluída" else "Não concluída",
+            if (p?.completedAt != null) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+            contentDescription = if (p?.completedAt != null) "Concluída" else "Não concluída",
             tint = if (p?.completedAt != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f)) {
             Text(l.title)
             if (l.kind != "video") Text(if (l.kind == "document") "Documento" else "Texto", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (p != null && p.positionSec > 1 && p.completedAt == null) Text("Parou em ${fmtTime(p.positionSec)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

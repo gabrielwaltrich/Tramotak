@@ -68,4 +68,37 @@ class FlashRepositoryTest {
         repo.deleteDeck(deck.id)
         assertEquals(0, db.flash().cardsOfSnapshot(deck.id).size)
     }
+
+    @Test fun `opcoes do baralho, edicao de carta e desfazer resposta`() = runBlocking {
+        val deck = repo.addDeck("FSRS")
+        val updatedDeck = repo.updateDeck(deck.id, name = "FSRS Pro", retention = 0.95, newPerDay = 15, learningStepsMin = listOf(2.0, 15.0), maxIntervalDays = 365)!!
+        assertEquals("FSRS Pro", updatedDeck.name)
+        assertEquals(0.95, updatedDeck.retention, 0.001)
+        assertEquals(listOf(2.0, 15.0), repo.optionsOf(updatedDeck).learningStepsMin)
+        assertEquals(365, repo.optionsOf(updatedDeck).maxIntervalDays)
+
+        val card = repo.addCard(deck.id, "Q1", "A1", "gdrive:c1", "01/a.mp4", 42.0)
+        val edited = repo.editCard(card.id, "Q1 editada", "A1 editada")!!
+        assertEquals("Q1 editada", edited.front)
+        assertEquals(42.0, edited.sourceTimestampSec)
+
+        val receipt = repo.answerWithReceipt(edited, updatedDeck, 3, 1500)
+        assertEquals(1, db.flash().reviewsSinceNow(0))
+        assertEquals("learning", receipt.updatedCard.state)
+
+        repo.undoAnswer(receipt)
+        assertEquals(0, db.flash().reviewsSinceNow(0))
+        assertEquals("new", db.flash().card(card.id)!!.state)
+    }
+
+    @Test fun `excluir curso do Drive estaciona anotacoes em sync_deferred sem gerar del`() = runBlocking {
+        val course = DRIVE_ROOT_PREFIX + "park1"
+        db.library().putCourse(CourseEntity(course, "Drive", "auto", "dot", 1))
+        db.library().putLessons(listOf(LessonEntity(course, "a.mp4", null, "A", "video", 0, "f1", 10, "v1")))
+        repo.addNote(course, "a.mp4", 10.0, "nota importante")
+        repo.deleteCourse(course, alsoOnOtherDevices = false)
+        assertEquals(0, db.study().allNotesSnapshot().size)
+        assertTrue(db.sync().deferred().any { it.e == "note" })
+        assertTrue(db.sync().pending(20).none { it.op == "del" })
+    }
 }

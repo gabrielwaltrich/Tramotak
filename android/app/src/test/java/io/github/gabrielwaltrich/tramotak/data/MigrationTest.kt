@@ -50,4 +50,35 @@ class MigrationTest {
         assertEquals(0, db.sync().pending(10).size)
         db.close()
     }
+
+    @Test fun `migracao 2 para 3 preserva baralhos e cria novas tabelas`() {
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(ctx).name(null)
+                .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(2) {
+                    override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        db.execSQL("CREATE TABLE decks (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, retention REAL NOT NULL, newPerDay INTEGER NOT NULL, reviewsPerDay INTEGER NOT NULL, createdAt INTEGER NOT NULL)")
+                        db.execSQL("CREATE TABLE cards (id TEXT NOT NULL PRIMARY KEY, deckId TEXT NOT NULL, front TEXT NOT NULL, back TEXT NOT NULL, state TEXT NOT NULL, step INTEGER NOT NULL, intervalDays INTEGER NOT NULL, due INTEGER NOT NULL, reps INTEGER NOT NULL, lapses INTEGER NOT NULL, lastReviewAt INTEGER, stability REAL, difficulty REAL, createdAt INTEGER NOT NULL)")
+                        db.execSQL("CREATE TABLE reviews (id TEXT NOT NULL PRIMARY KEY, cardId TEXT NOT NULL, rating INTEGER NOT NULL, reviewedAt INTEGER NOT NULL, stateBefore TEXT NOT NULL, intervalBefore INTEGER NOT NULL)")
+                        db.execSQL("INSERT INTO decks VALUES ('d1', 'Meu baralho', 0.9, 20, 200, 100)")
+                    }
+                    override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, o: Int, n: Int) {}
+                }).build(),
+        )
+        val sdb = helper.writableDatabase
+        MIGRATION_2_3.migrate(sdb)
+        sdb.query("SELECT name, learningStepsMin, maxIntervalDays FROM decks WHERE id = 'd1'").use { c ->
+            c.moveToFirst()
+            assertEquals("Meu baralho", c.getString(0))
+            assertEquals("1,10", c.getString(1))
+            assertEquals(36500, c.getInt(2))
+        }
+        // Novas tabelas existem e aceitam leitura.
+        listOf("study_sessions", "tasks", "study_plans", "question_banks", "questions", "notebooks", "mindmaps", "pdf_highlights", "offline_files").forEach { table ->
+            sdb.query("SELECT COUNT(*) FROM $table").use { c ->
+                c.moveToFirst()
+                assertEquals(0, c.getInt(0))
+            }
+        }
+        helper.close()
+    }
 }

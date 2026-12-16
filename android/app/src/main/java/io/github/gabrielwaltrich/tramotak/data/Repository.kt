@@ -3,9 +3,8 @@ package io.github.gabrielwaltrich.tramotak.data
 import androidx.room.withTransaction
 import io.github.gabrielwaltrich.tramotak.drive.DriveApi
 import io.github.gabrielwaltrich.tramotak.drive.DriveSource
-import io.github.gabrielwaltrich.tramotak.drive.LocalSource
-import io.github.gabrielwaltrich.tramotak.drive.isLocalRoot
 import io.github.gabrielwaltrich.tramotak.drive.RemoteFileInfo
+import io.github.gabrielwaltrich.tramotak.drive.isLocalRoot
 import io.github.gabrielwaltrich.tramotak.drive.readDriveTree
 import io.github.gabrielwaltrich.tramotak.scanner.AssetKind
 import io.github.gabrielwaltrich.tramotak.scanner.CourseScanner
@@ -14,12 +13,21 @@ import io.github.gabrielwaltrich.tramotak.scanner.ScanResult
 import io.github.gabrielwaltrich.tramotak.scanner.ScannedLesson
 import io.github.gabrielwaltrich.tramotak.scanner.ScannedModule
 import io.github.gabrielwaltrich.tramotak.scanner.Structure
-import java.util.UUID
+import io.github.gabrielwaltrich.tramotak.srs.AnkiCodec
+import io.github.gabrielwaltrich.tramotak.srs.CardState
+import io.github.gabrielwaltrich.tramotak.srs.DeckOptions
+import io.github.gabrielwaltrich.tramotak.srs.Fsrs
+import io.github.gabrielwaltrich.tramotak.srs.Scheduling
 import kotlinx.coroutines.flow.Flow
+import java.io.File
+import java.util.UUID
 
 const val DRIVE_ROOT_PREFIX = "gdrive:"
 
-/** Biblioteca de cursos, progresso e anotações. Toda escrita que sincroniza passa por aqui (e vai para a fila de envio). */
+data class AnswerReceipt(val previousCard: CardEntity, val updatedCard: CardEntity, val reviewId: String)
+data class DeckImportSummary(val deckId: String, val deckTitle: String, val imported: Int, val skipped: Int)
+
+/** Biblioteca de cursos, progresso, anotações, flashcards e demais entidades de estudo. */
 class Repository(
     private val db: AppDatabase,
     private val recorder: SyncRecorder,
@@ -28,6 +36,7 @@ class Repository(
     private val library get() = db.library()
     private val study get() = db.study()
     private val flash get() = db.flash()
+    private val sessions get() = db.sessions()
 
     val courses: Flow<List<CourseEntity>> get() = library.courses()
     fun lastWatched(): Flow<ProgressEntity?> = study.lastWatched()
@@ -81,7 +90,6 @@ class Repository(
             val course = CourseEntity(rootId, title, structure.name.lowercase(), numbering.name.lowercase(), existing?.addedAt ?: now(), existing?.lastOpenedAt, existing?.coverPath)
             val lessons = mutableListOf<LessonEntity>()
             val assets = mutableListOf<AssetEntity>()
-            // A duração das aulas já medidas sobrevive à releitura da pasta.
             val durations = library.lessons(rootId).mapNotNull { l -> l.durationSec?.let { l.relPath to it } }.toMap()
             var position = 0
             fun addLesson(l: ScannedLesson, moduleId: Long?) {
@@ -98,7 +106,6 @@ class Repository(
             library.clearModules(rootId)
             scan.lessons.forEach { addLesson(it, null) }
             var modulePosition = 0
-            // Módulos precisam de id para as aulas apontarem para eles: o DAO insere e devolve.
             suspend fun addModule(m: ScannedModule, parent: Long?) {
                 val id = library.putModule(ModuleEntity(courseId = rootId, parentId = parent, title = m.title, relPath = m.relPath, position = modulePosition++))
                 m.lessons.forEach { addLesson(it, id) }
@@ -112,12 +119,16 @@ class Repository(
 
     /**
      * Tira o curso deste aparelho (progresso, anotações e biblioteca locais). Mesma política do desktop (issue 002):
-     * por padrão isso NÃO apaga as anotações nos outros dispositivos — nenhum `del` entra no log.
+     * por padrão estaciona anotações/progresso em `sync_deferred` para voltarem ao reimportar, sem gerar `del`.
      * Com [alsoOnOtherDevices] = true cada anotação vira um `del` a ser enviado aos pares.
      */
     suspend fun deleteCourse(id: String, alsoOnOtherDevices: Boolean = false) {
         db.withTransaction {
-            if (alsoOnOtherDevices) study.noteIdsOfCourse(id).forEach { recorder.delete("note", it) }
+            if (alsoOnOtherDevices) {
+                study.noteIdsOfCourse(id).forEach { recorder.delete("note", it) }
+            } else if (syncs(id)) {
+                RawSync(db).parkCourse(id)
+            }
             library.deleteCourse(id)
         }
     }
@@ -129,7 +140,6 @@ class Repository(
         return old
     }
 
-    /** Relê a pasta no Drive: acha aulas novas e remove as apagadas, sem perder progresso nem anotações (mesmo caminho). */
     suspend fun revalidateLocal(courseId: String, openSource: (String) -> Pair<DriveSource, String>): String {
         require(isLocalRoot(courseId)) { "Curso não é de uma pasta do aparelho" }
         val c = library.course(courseId) ?: throw IllegalStateException("Curso não encontrado")
@@ -182,20 +192,18 @@ class Repository(
         save(current.copy(favorite = favorite))
     }
 
-    // Escrever a linha e registrar a operação são um só passo: sem isso, um crash no meio deixa dado local que nunca sincroniza.
     private suspend fun save(p: ProgressEntity) = db.withTransaction {
         study.putProgress(p)
         if (syncs(p.courseId)) recorder.put("lesson_progress", SyncJson.progressKey(p.courseId, p.lessonRel), SyncJson.progress(p))
     }
 
-    /** Cursos que moram só no aparelho (como o de demonstração) nunca entram no log de sincronização. */
     private fun syncs(courseId: String) = courseId.startsWith(DRIVE_ROOT_PREFIX)
 
     // ── Anotações (sincronizam) ─────────────────────────────────────────────
 
-    suspend fun addNote(course: String, lessonRel: String, timestampSec: Double?, body: String): NoteEntity {
+    suspend fun addNote(course: String, lessonRel: String, timestampSec: Double?, body: String, page: Int? = null, asset: String? = null): NoteEntity {
         val t = now()
-        val note = NoteEntity(UUID.randomUUID().toString().replace("-", ""), course, lessonRel, timestampSec, body.trim(), null, null, t, t)
+        val note = NoteEntity(newId(), course, lessonRel, timestampSec, body.trim(), page, asset, t, t)
         db.withTransaction {
             study.putNote(note)
             if (syncs(course)) recorder.put("note", note.syncId, SyncJson.note(note))
@@ -220,13 +228,30 @@ class Repository(
         }
     }
 
+    // ── Sessões de estudo (P3 + P4) ─────────────────────────────────────────
+
+    fun allSessions(): Flow<List<StudySessionEntity>> = sessions.all()
+    fun secondsStudiedSince(since: Long): Flow<Int> = sessions.secondsSince(since)
+
+    suspend fun recordSession(seconds: Int, source: String, courseId: String? = null, lessonRel: String? = null, startedAt: Long? = null): StudySessionEntity? {
+        if (seconds <= 0) return null
+        val end = now()
+        val start = startedAt ?: (end - seconds)
+        val entry = StudySessionEntity(newId(), courseId, lessonRel, start, end, seconds, source)
+        db.withTransaction {
+            sessions.put(entry)
+        }
+        return entry
+    }
+
     // ── Curso de demonstração (só neste aparelho) ───────────────────────────
 
     suspend fun createDemoCourse(): String {
         val id = DEMO_COURSE
         db.withTransaction {
             if (library.course(id) != null) return@withTransaction
-            library.putCourse(CourseEntity(id, "Como usar o Tramotak (exemplo)", "modules", "dot", now()))
+            val t = now()
+            library.putCourse(CourseEntity(id, "Como usar o Tramotak (exemplo)", "modules", "dot", t))
             val m1 = library.putModule(ModuleEntity(courseId = id, parentId = null, title = "Primeiros passos", relPath = "01 Primeiros passos", position = 0))
             val m2 = library.putModule(ModuleEntity(courseId = id, parentId = null, title = "Estudando", relPath = "02 Estudando", position = 1))
             fun l(pos: Int, mod: Long, rel: String, title: String) = LessonEntity(id, rel, mod, title, "video", pos, "", 0, "", null)
@@ -236,35 +261,93 @@ class Repository(
                 l(2, m2, "02 Estudando/01 Anotações.mp4", "Anotando no ponto do vídeo"),
                 l(3, m2, "02 Estudando/02 Flashcards.mp4", "Flashcards e repetição espaçada"),
             ))
-            val deck = DeckEntity("demo-deck", "Exemplo: repetição espaçada", createdAt = now())
+            val deck = DeckEntity("demo-deck", "Exemplo: repetição espaçada", createdAt = t, updatedAt = t)
             flash.putDeck(deck)
-            listOf("O que o FSRS estima de cada carta?" to "A estabilidade (dias até a chance de lembrar cair a 90%) e a dificuldade (1 a 10).",
+            listOf(
+                "O que o FSRS estima de cada carta?" to "A estabilidade (dias até a chance de lembrar cair a 90%) e a dificuldade (1 a 10).",
                 "Quando uma carta volta para revisão?" to "Quando a chance de lembrar cai à retenção desejada do baralho.",
                 "O que acontece se você erra uma revisão?" to "A carta entra em reaprendizado, com etapas curtas, e a estabilidade cai.",
-            ).forEachIndexed { i, (f, b) -> flash.putCard(CardEntity("demo-card-$i", deck.id, f, b, createdAt = now() + i)) }
+            ).forEachIndexed { i, (f, b) -> flash.putCard(CardEntity("demo-card-$i", deck.id, f, b, createdAt = t + i, updatedAt = t + i)) }
         }
         return id
     }
 
-    // ── Flashcards ──────────────────────────────────────────────────────────
+    // ── Flashcards (P2) ─────────────────────────────────────────────────────
 
     val decks: Flow<List<DeckEntity>> get() = flash.decks()
-    fun deckCounts(): Flow<List<DeckCounts>> = flash.counts(now())
-    fun dueTotal(): Flow<Int> = flash.dueTotal(now())
+    fun deckCounts(at: Long = now()): Flow<List<DeckCounts>> = flash.counts(at)
+    fun dueTotal(at: Long = now()): Flow<Int> = flash.dueTotal(at)
+    fun newTotal(): Flow<Int> = flash.newTotal()
     fun cards(deck: String): Flow<List<CardEntity>> = flash.cardsOf(deck)
-    fun reviewsToday(): Flow<Int> = flash.reviewsSince(io.github.gabrielwaltrich.tramotak.srs.Fsrs.startOfLocalDay(now()))
+    fun reviewsToday(at: Long = now()): Flow<Int> = flash.reviewsSince(Fsrs.startOfLocalDay(at))
 
-    suspend fun addDeck(name: String): DeckEntity {
-        val d = DeckEntity(UUID.randomUUID().toString().replace("-", ""), name.trim(), createdAt = now())
+    suspend fun addDeck(name: String, description: String = "", courseId: String? = null): DeckEntity {
+        val t = now()
+        val d = DeckEntity(newId(), name.trim(), createdAt = t, description = description.trim(), courseId = courseId, updatedAt = t)
         flash.putDeck(d)
         return d
     }
 
-    suspend fun addCard(deckId: String, front: String, back: String) {
-        flash.putCard(CardEntity(UUID.randomUUID().toString().replace("-", ""), deckId, front.trim(), back.trim(), createdAt = now()))
+    suspend fun updateDeck(
+        id: String,
+        name: String? = null,
+        retention: Double? = null,
+        newPerDay: Int? = null,
+        reviewsPerDay: Int? = null,
+        learningStepsMin: List<Double>? = null,
+        relearningStepsMin: List<Double>? = null,
+        maxIntervalDays: Int? = null,
+    ): DeckEntity? {
+        val current = flash.deck(id) ?: return null
+        val updated = current.copy(
+            name = name?.trim()?.takeIf { it.isNotEmpty() } ?: current.name,
+            retention = retention?.coerceIn(0.70, 0.97) ?: current.retention,
+            newPerDay = newPerDay?.coerceIn(0, 9999) ?: current.newPerDay,
+            reviewsPerDay = reviewsPerDay?.coerceIn(0, 99999) ?: current.reviewsPerDay,
+            learningStepsMin = learningStepsMin?.let { AnkiCodec.encodeSteps(it) } ?: current.learningStepsMin,
+            relearningStepsMin = relearningStepsMin?.let { AnkiCodec.encodeSteps(it) } ?: current.relearningStepsMin,
+            maxIntervalDays = maxIntervalDays?.coerceIn(1, 36500) ?: current.maxIntervalDays,
+            updatedAt = now(),
+        )
+        flash.putDeck(updated)
+        return updated
     }
 
-    suspend fun deleteCard(id: String) = db.withTransaction { flash.deleteReviewsOfCard(id); flash.deleteCard(id) }
+    suspend fun addCard(
+        deckId: String,
+        front: String,
+        back: String,
+        sourceCourseId: String? = null,
+        sourceLessonRel: String? = null,
+        sourceTimestampSec: Double? = null,
+    ): CardEntity {
+        val t = now()
+        val c = CardEntity(
+            id = newId(),
+            deckId = deckId,
+            front = front.trim(),
+            back = back.trim(),
+            createdAt = t,
+            sourceCourseId = sourceCourseId,
+            sourceLessonRel = sourceLessonRel,
+            sourceTimestampSec = sourceTimestampSec,
+            updatedAt = t,
+        )
+        flash.putCard(c)
+        return c
+    }
+
+    suspend fun editCard(id: String, front: String, back: String): CardEntity? {
+        val current = flash.card(id) ?: return null
+        val updated = current.copy(front = front.trim(), back = back.trim(), updatedAt = now())
+        flash.putCard(updated)
+        return updated
+    }
+
+    suspend fun deleteCard(id: String) = db.withTransaction {
+        flash.deleteReviewsOfCard(id)
+        flash.deleteCard(id)
+    }
 
     suspend fun deleteDeck(id: String) = db.withTransaction {
         flash.cardsOfSnapshot(id).forEach { flash.deleteReviewsOfCard(it.id) }
@@ -276,33 +359,123 @@ class Repository(
     suspend fun studyQueue(deckId: String): List<CardEntity> {
         val deck = flash.deck(deckId) ?: return emptyList()
         val t = now()
-        val since = io.github.gabrielwaltrich.tramotak.srs.Fsrs.startOfLocalDay(t)
+        val since = Fsrs.startOfLocalDay(t)
         val reviewLeft = (deck.reviewsPerDay - flash.reviewedSince(deckId, since)).coerceAtLeast(0)
         val newLeft = (deck.newPerDay - flash.newStudiedSince(deckId, since)).coerceAtLeast(0)
         return flash.dueCards(deckId, t, reviewLeft) + flash.newCards(deckId, newLeft)
     }
 
-    fun optionsOf(deck: DeckEntity) = io.github.gabrielwaltrich.tramotak.srs.DeckOptions(
-        desiredRetention = deck.retention, newPerDay = deck.newPerDay, reviewsPerDay = deck.reviewsPerDay,
+    fun optionsOf(deck: DeckEntity) = DeckOptions(
+        desiredRetention = deck.retention.coerceIn(0.70, 0.97),
+        newPerDay = deck.newPerDay.coerceIn(0, 9999),
+        reviewsPerDay = deck.reviewsPerDay.coerceIn(0, 99999),
+        learningStepsMin = AnkiCodec.parseSteps(deck.learningStepsMin) ?: listOf(1.0, 10.0),
+        relearningStepsMin = AnkiCodec.parseSteps(deck.relearningStepsMin) ?: listOf(10.0),
+        maxIntervalDays = deck.maxIntervalDays.coerceIn(1, 36500),
     )
 
-    fun schedulingOf(c: CardEntity) = io.github.gabrielwaltrich.tramotak.srs.Scheduling(
-        io.github.gabrielwaltrich.tramotak.srs.CardState.of(c.state), c.step, c.intervalDays, c.due, c.reps, c.lapses, c.lastReviewAt, c.stability, c.difficulty,
+    fun schedulingOf(c: CardEntity) = Scheduling(
+        CardState.of(c.state), c.step, c.intervalDays, c.due, c.reps, c.lapses, c.lastReviewAt, c.stability, c.difficulty,
     )
 
-    /** Registra a resposta (1 a 4): grava a revisão (imutável) e o novo agendamento numa transação só. */
-    suspend fun answer(card: CardEntity, deck: DeckEntity, rating: Int): CardEntity {
+    /** Registra a resposta (1 a 4): grava revisão + agendamento na mesma transação. */
+    suspend fun answer(card: CardEntity, deck: DeckEntity, rating: Int, durationMs: Int = 0): CardEntity =
+        answerWithReceipt(card, deck, rating, durationMs).updatedCard
+
+    /** Registra a resposta e devolve o recibo para permitir desfazer atomicamente. */
+    suspend fun answerWithReceipt(card: CardEntity, deck: DeckEntity, rating: Int, durationMs: Int = 0): AnswerReceipt {
         val t = now()
-        val next = io.github.gabrielwaltrich.tramotak.srs.Fsrs.schedule(schedulingOf(card), rating, t, optionsOf(deck))
+        val next = Fsrs.schedule(schedulingOf(card), rating, t, optionsOf(deck))
         val updated = card.copy(
-            state = next.state.wire, step = next.step, intervalDays = next.intervalDays, due = next.due, reps = next.reps,
-            lapses = next.lapses, lastReviewAt = next.lastReviewAt, stability = next.stability, difficulty = next.difficulty,
+            state = next.state.wire,
+            step = next.step,
+            intervalDays = next.intervalDays,
+            due = next.due,
+            reps = next.reps,
+            lapses = next.lapses,
+            lastReviewAt = next.lastReviewAt,
+            stability = next.stability,
+            difficulty = next.difficulty,
+            updatedAt = t,
         )
+        val reviewId = newId()
         db.withTransaction {
-            flash.putReview(ReviewEntity(UUID.randomUUID().toString().replace("-", ""), card.id, rating, t, card.state, card.intervalDays))
+            flash.putReview(
+                ReviewEntity(
+                    id = reviewId,
+                    cardId = card.id,
+                    rating = rating,
+                    reviewedAt = t,
+                    stateBefore = card.state,
+                    intervalBefore = card.intervalDays,
+                    intervalAfter = next.intervalDays,
+                    easeAfter = 2.5,
+                    stabilityAfter = next.stability,
+                    difficultyAfter = next.difficulty,
+                    durationMs = durationMs.coerceIn(0, 60_000),
+                ),
+            )
             flash.putCard(updated)
         }
-        return updated
+        return AnswerReceipt(previousCard = card, updatedCard = updated, reviewId = reviewId)
+    }
+
+    /** Desfaz a última resposta: restaura a carta e apaga o registro de revisão na mesma transação. */
+    suspend fun undoAnswer(receipt: AnswerReceipt) = db.withTransaction {
+        flash.deleteReview(receipt.reviewId)
+        flash.putCard(receipt.previousCard)
+    }
+
+    /** Importa um baralho já lido (`.apkg` ou `.txt`/`.tsv`), pulando cartas duplicadas. */
+    suspend fun importParsedDeck(parsed: AnkiCodec.ParsedDeck): DeckImportSummary {
+        if (parsed.cards.isEmpty()) throw IllegalArgumentException("Nenhuma carta encontrada no arquivo.")
+        var deckId = ""
+        var imported = 0
+        var skipped = 0
+        db.withTransaction {
+            val t = now()
+            val deck = DeckEntity(newId(), parsed.title.trim().ifEmpty { "Baralho importado" }, createdAt = t, updatedAt = t)
+            deckId = deck.id
+            flash.putDeck(deck)
+            val seen = mutableSetOf<String>()
+            parsed.cards.forEachIndexed { idx, c ->
+                val key = "${c.front}\u0000${c.back}"
+                if (!seen.add(key)) {
+                    skipped++
+                } else {
+                    flash.putCard(CardEntity(newId(), deck.id, c.front, c.back, createdAt = t + idx, updatedAt = t + idx))
+                    imported++
+                }
+            }
+        }
+        return DeckImportSummary(deckId, parsed.title, imported, skipped)
+    }
+
+    suspend fun exportDeckApkg(deckId: String, cacheDir: File, deviceId: String, includeSchedule: Boolean = true): ByteArray {
+        val deck = flash.deck(deckId) ?: throw IllegalStateException("Baralho não encontrado")
+        val cards = flash.cardsOfSnapshot(deckId)
+        val reviews = flash.reviewsOfDeck(deckId)
+        return AnkiCodec.buildApkg(deck, cards, reviews, cacheDir, deviceId, includeSchedule, now()) { cardSourceLabel(it) }
+    }
+
+    suspend fun exportDeckText(deckId: String): String {
+        val deck = flash.deck(deckId) ?: throw IllegalStateException("Baralho não encontrado")
+        val cards = flash.cardsOfSnapshot(deckId)
+        return AnkiCodec.buildText(deck, cards) { cardSourceLabel(it) }
+    }
+
+    private fun cardSourceLabel(c: CardEntity): String {
+        val rel = c.sourceLessonRel ?: return ""
+        val title = rel.substringAfterLast('/').substringBeforeLast('.')
+        val ts = c.sourceTimestampSec?.let {
+            val s = it.toInt().coerceAtLeast(0)
+            " · %d:%02d".format(s / 60, s % 60)
+        } ?: ""
+        return title + ts
+    }
+
+    companion object {
+        fun newId(): String = UUID.randomUUID().toString().replace("-", "")
     }
 }
 
