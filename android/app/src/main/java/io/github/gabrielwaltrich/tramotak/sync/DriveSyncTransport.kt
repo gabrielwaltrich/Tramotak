@@ -41,7 +41,7 @@ class DriveSyncTransport(private val api: DriveApi, private val savedFolder: Sav
         val mine = own(self)
         val out = mutableListOf<Peer>()
         for (folder in api.foldersNamed(SYNC_FOLDER_PREFIX)) {
-            if (folder.id == mine) continue
+            if (folder.id == mine || !folder.ownedByMe) continue
             val files = api.files(folder.id)
             val metaFile = files.firstOrNull { it.name == "meta.json" } ?: continue
             val meta = runCatching { Json.parseToJsonElement(api.readText(metaFile.id)).jsonObject }.getOrNull() ?: continue
@@ -64,5 +64,12 @@ class DriveSyncTransport(private val api: DriveApi, private val savedFolder: Sav
 
     override suspend fun writeLog(self: String, name: String, content: String) {
         api.upload(name, own(self), content.toByteArray())
+    }
+
+    override suspend fun ownFiles(self: String): List<PeerFile> =
+        api.files(own(self)).map { PeerFile(it.id, it.name, it.size) }
+
+    override suspend fun removeOwnFile(fileId: String) {
+        api.deleteFile(fileId)
     }
 }

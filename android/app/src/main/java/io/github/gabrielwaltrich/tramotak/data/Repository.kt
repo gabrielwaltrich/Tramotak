@@ -240,6 +240,7 @@ class Repository(
         val entry = StudySessionEntity(newId(), courseId, lessonRel, start, end, seconds, source)
         db.withTransaction {
             sessions.put(entry)
+            recorder.put("study_session", entry.id, SyncJson.session(entry))
         }
         return entry
     }
@@ -284,7 +285,10 @@ class Repository(
     suspend fun addDeck(name: String, description: String = "", courseId: String? = null): DeckEntity {
         val t = now()
         val d = DeckEntity(newId(), name.trim(), createdAt = t, description = description.trim(), courseId = courseId, updatedAt = t)
-        flash.putDeck(d)
+        db.withTransaction {
+            flash.putDeck(d)
+            recorder.put("deck", d.id, SyncJson.deck(d))
+        }
         return d
     }
 
@@ -309,7 +313,10 @@ class Repository(
             maxIntervalDays = maxIntervalDays?.coerceIn(1, 36500) ?: current.maxIntervalDays,
             updatedAt = now(),
         )
-        flash.putDeck(updated)
+        db.withTransaction {
+            flash.putDeck(updated)
+            if (updated.id != "demo-deck") recorder.put("deck", updated.id, SyncJson.deck(updated))
+        }
         return updated
     }
 
@@ -333,26 +340,35 @@ class Repository(
             sourceTimestampSec = sourceTimestampSec,
             updatedAt = t,
         )
-        flash.putCard(c)
+        db.withTransaction {
+            flash.putCard(c)
+            if (deckId != "demo-deck") recorder.put("card", c.id, SyncJson.card(c))
+        }
         return c
     }
 
     suspend fun editCard(id: String, front: String, back: String): CardEntity? {
         val current = flash.card(id) ?: return null
         val updated = current.copy(front = front.trim(), back = back.trim(), updatedAt = now())
-        flash.putCard(updated)
+        db.withTransaction {
+            flash.putCard(updated)
+            if (updated.deckId != "demo-deck") recorder.put("card", updated.id, SyncJson.card(updated))
+        }
         return updated
     }
 
     suspend fun deleteCard(id: String) = db.withTransaction {
+        val cur = flash.card(id)
         flash.deleteReviewsOfCard(id)
         flash.deleteCard(id)
+        if (cur != null && cur.deckId != "demo-deck") recorder.delete("card", id)
     }
 
     suspend fun deleteDeck(id: String) = db.withTransaction {
         flash.cardsOfSnapshot(id).forEach { flash.deleteReviewsOfCard(it.id) }
         flash.deleteCardsOfDeck(id)
         flash.deleteDeckRow(id)
+        if (id != "demo-deck") recorder.delete("deck", id)
     }
 
     /** Fila de estudo de hoje: vencidas primeiro, depois novas, respeitando os limites diários do baralho. */
@@ -399,23 +415,23 @@ class Repository(
             updatedAt = t,
         )
         val reviewId = newId()
+        val rev = ReviewEntity(
+            id = reviewId,
+            cardId = card.id,
+            rating = rating,
+            reviewedAt = t,
+            stateBefore = card.state,
+            intervalBefore = card.intervalDays,
+            intervalAfter = next.intervalDays,
+            easeAfter = 2.5,
+            stabilityAfter = next.stability,
+            difficultyAfter = next.difficulty,
+            durationMs = durationMs.coerceIn(0, 60_000),
+        )
         db.withTransaction {
-            flash.putReview(
-                ReviewEntity(
-                    id = reviewId,
-                    cardId = card.id,
-                    rating = rating,
-                    reviewedAt = t,
-                    stateBefore = card.state,
-                    intervalBefore = card.intervalDays,
-                    intervalAfter = next.intervalDays,
-                    easeAfter = 2.5,
-                    stabilityAfter = next.stability,
-                    difficultyAfter = next.difficulty,
-                    durationMs = durationMs.coerceIn(0, 60_000),
-                ),
-            )
+            flash.putReview(rev)
             flash.putCard(updated)
+            if (deck.id != "demo-deck") recorder.put("review", reviewId, SyncJson.review(rev))
         }
         return AnswerReceipt(previousCard = card, updatedCard = updated, reviewId = reviewId)
     }

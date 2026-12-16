@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:shortcutId="review_cards"
+        android:shortcutLongLabel="@string/shortcut_review_long"
+        android:shortcutShortLabel="@string/shortcut_review_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="io.github.gabrielwaltrich.tramotak.MainActivity"
+            android:targetPackage="io.github.gabrielwaltrich.tramotak">
+            <extra android:name="open_tab" android:value="review" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:shortcutId="continue_study"
+        android:shortcutLongLabel="@string/shortcut_continue_long"
+        android:shortcutShortLabel="@string/shortcut_continue_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="io.github.gabrielwaltrich.tramotak.MainActivity"
+            android:targetPackage="io.github.gabrielwaltrich.tramotak">
+            <extra android:name="open_tab" android:value="home" />
+        </intent>
+    </shortcut>
+</shortcuts>

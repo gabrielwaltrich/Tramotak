@@ -133,18 +133,22 @@ class SyncHardeningTest {
         assertEquals(listOf("1"), bodies(repoA))
     }
 
-    @Test fun entidadesConhecidasSemApplierFicamAdiadasEEntramDepois() = runBlocking {
+    @Test fun entidadesConhecidasSemApplierFicamAdiadasEFlashcardsAplicam() = runBlocking {
         val (_, runnerA, _) = device(a, "Celular")
         val owner = "dddd0000dddd0000dddd0000dddd0000"
         val ops = listOf(
             """{"hlc":"1763500001000-0000-dddd","dev":"$owner","e":"deck","k":"${"d".repeat(32)}","op":"put","d":{"title":"D"}}""",
-            """{"hlc":"1763500001001-0000-dddd","dev":"$owner","e":"card","k":"${"c".repeat(32)}","op":"put","d":{"deck":"${"d".repeat(32)}","front":"f"}}""",
-            """{"hlc":"1763500001002-0000-dddd","dev":"$owner","e":"review","k":"${"r".repeat(32)}","op":"put","d":{"card":"${"c".repeat(32)}","rating":3}}""",
+            """{"hlc":"1763500001001-0000-dddd","dev":"$owner","e":"card","k":"${"c".repeat(32)}","op":"put","d":{"deck":"${"d".repeat(32)}","front":"f","back":"v"}}""",
+            """{"hlc":"1763500001002-0000-dddd","dev":"$owner","e":"review","k":"${"r".repeat(32)}","op":"put","d":{"card":"${"c".repeat(32)}","at":1763500000,"rating":3}}""",
+            """{"hlc":"1763500001003-0000-dddd","dev":"$owner","e":"ai_chat","k":"${"a".repeat(32)}","op":"put","d":{"title":"chat"}}""",
         ).joinToString("\n", postfix = "\n")
         drive.folders[owner] = mutableListOf(ListDrive.F("x", "log-1.jsonl", ops))
-        assertEquals(3, runnerA.run().deferred)
-        assertEquals(3, a.sync().deferred().size) // guardadas, não descartadas
-        assertEquals(1, RawSync(a).seenIds(owner).size) // e o arquivo foi lido uma vez só
+        val res = runnerA.run()
+        assertEquals(3, res.pulled)
+        assertEquals(1, res.deferred) // ai_chat fica adiado sem descartar
+        assertEquals(1, a.flash().decksSnapshot().size)
+        assertEquals(1, a.flash().allCardsSnapshot().size)
+        assertEquals(1, RawSync(a).seenIds(owner).size)
     }
 
     @Test fun aumentarAppliersVersionZeraOsCursores() = runBlocking {

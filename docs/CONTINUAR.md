@@ -1,11 +1,10 @@
-# Onde paramos (atualizado em 17/11/2026)
+# Onde paramos (atualizado em 16/12/2026)
 
 ## Estado atual
 
-- **Última versão estável publicada: v0.7.3** (exportar para o Anki e Relatar problema). **v0.9.0 publicada como pré-lançamento (beta)**: acessibilidade (axe no E2E, contraste em todos os temas), arquivos de distribuição em `packaging/` e `docs/GUIA-DE-USO.md`. Só para **Windows e Linux**. Release: https://github.com/gabrielwaltrich/Tramotak/releases/tag/v0.9.0
-- Testes no momento da publicação: 523 unitários (Vitest) e 25 E2E (Playwright), lint e typecheck limpos, CI verde
-  no Windows e no Linux.
-- `main` está igual à v0.9.0. Próximo passo: o beta e a **1.0** (ver o fim deste arquivo). Cadastros pendentes do dono: SignPath, Flathub, winget e GitHub Sponsors (ver `packaging/README.md`).
+- **Desktop — Última versão estável publicada: v0.7.3** e **v0.9.0 em pré-lançamento (beta)** (só **Windows e Linux**). Release: https://github.com/gabrielwaltrich/Tramotak/releases/tag/v0.9.0. Testes desktop: 633 unitários (Vitest), lint, typecheck e verificação do contrato de sincronização limpos. Cadastros externos pendentes do dono: SignPath, Flathub, winget e GitHub Sponsors (ver `packaging/README.md`).
+- **Android (`android/`) — Paridade funcional P1–P11 + M1–M6 implementada:** banco Room v3 (migração v2→v3), flashcards FSRS-6 completos + `.apkg`/texto + gestos + Desfazer, Progresso & Meta (streak + heatmap), Pomodoro com serviço em segundo plano, Planner + Plano de Estudos + lembretes, Questões & Simulados (5 tipos + JSON/CSV/GIFT), Cadernos (Markdown + tinta por toque/caneta + PDF), Mapas Mentais (3 layouts + PNG/JSON), leitor de PDF nativo (grifos, notas, modo noturno), Busca Global, IA multi-provedor + Whisper em nuvem (chaves só no Android Keystore), Aparência (5 temas × 8 cores + Material You), PiP, widget da tela inicial, atalhos, modo offline, onboarding, verificador de atualização, backup completo no Drive e sincronização bidirecional (`APPLIERS_VERSION = 2` + compactação + todos os 3 vetores compartilhados). 84 testes unitários + Robolectric e Android Lint sem erros. Detalhes em [ROADMAP-ANDROID.md](ROADMAP-ANDROID.md) e [GUIA-ANDROID.md](GUIA-ANDROID.md).
+- **O que resta com o dono no Android:** gerar keystore de release + cliente OAuth Android para a assinatura de release (publicação/APK assinado) e testar por ~1 semana em aparelho físico com Google Drive real.
 - Ambiente local: o sistema traz Node 18; o projeto precisa do **Node 22** (o mesmo do CI), instalado em
   `~/.local/lib/node22/bin` (pôr no `PATH` antes de `npm`/testes/build).
 - O dono do projeto usa o Tramotak instalado pelo **`.deb`** (em `/opt/Tramotak`) e estuda o curso "DevOps PRO 2"

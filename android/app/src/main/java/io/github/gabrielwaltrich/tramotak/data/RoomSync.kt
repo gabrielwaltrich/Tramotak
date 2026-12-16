@@ -5,6 +5,8 @@ import io.github.gabrielwaltrich.tramotak.sync.HlcClock
 import io.github.gabrielwaltrich.tramotak.sync.Outcome
 import io.github.gabrielwaltrich.tramotak.sync.RemoteOp
 import io.github.gabrielwaltrich.tramotak.sync.VersionStore
+import io.github.gabrielwaltrich.tramotak.sync.double
+import io.github.gabrielwaltrich.tramotak.sync.long
 import io.github.gabrielwaltrich.tramotak.sync.obj
 import io.github.gabrielwaltrich.tramotak.sync.str
 import kotlinx.serialization.json.Json
@@ -12,7 +14,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 
 /**
- * Consultas diretas (SQL) que o `SyncDao` não tem: o Room não precisa de DAO novo para isso. Só toca tabelas de sync.
+ * Consultas diretas (SQL) que o `SyncDao` não tem: só toca tabelas de sync.
  */
 class RawSync(db: AppDatabase) {
     private val sql get() = dbRef.openHelper.writableDatabase
@@ -51,8 +53,7 @@ class RawSync(db: AppDatabase) {
 
     /**
      * Sair da biblioteca deste aparelho não é apagar (docs/SYNC.md §6): guarda em `sync_deferred` a última versão das anotações
-     * e do progresso do curso (ou só das aulas em [rels]) para voltarem quando o curso for importado de novo. Chame antes de
-     * remover o curso/aula, sem registrar exclusão no log.
+     * e do progresso do curso (ou só das aulas em [rels]) para voltarem quando o curso for importado de novo.
      */
     fun parkCourse(courseRoot: String, rels: Set<String>? = null): Int {
         var parked = 0
@@ -100,12 +101,12 @@ class RoomVersionStore(private val sync: SyncDao, private val raw: RawSync? = nu
     override suspend fun version(entity: String, key: String): String? = sync.version(entity, key)
 
     override suspend fun record(op: RemoteOp) {
-        sync.putLog(SyncLogEntity(op.e, op.k, op.op, op.hlc, op.d?.toString(), sent = true))
+        val keep = if (op.e == "review" || op.e == "study_session") null else op.d?.toString()
+        sync.putLog(SyncLogEntity(op.e, op.k, op.op, op.hlc, keep, sent = true))
         if (op.isDelete) raw?.dropDependents(op.e, op.k)
     }
 
     override suspend fun defer(op: RemoteOp) {
-        // Consulta direta por (e, k): nada de carregar a tabela inteira a cada operação.
         val current = raw?.deferredHlc(op.e, op.k) ?: sync.deferred().firstOrNull { it.e == op.e && it.k == op.k }?.hlc
         if (current == null || current < op.hlc) sync.putDeferred(SyncDeferredEntity(op.e, op.k, op.op, op.hlc, op.d?.toString()))
     }
@@ -113,26 +114,155 @@ class RoomVersionStore(private val sync: SyncDao, private val raw: RawSync? = nu
     override suspend fun undefer(entity: String, key: String) = sync.deleteDeferred(entity, key)
 }
 
-/** Aplica anotações e progresso vindos de outro dispositivo (mesmas regras do desktop). */
-class RoomAppliers(private val library: LibraryDao, private val study: StudyDao) {
+/** Lista branca de configurações sincronizáveis (nunca inclui chaves de API nem caminhos locais). */
+private val SYNC_SAFE_SETTINGS = setOf("study.dailyGoalMin", "appearance.json", "pomodoro.settings")
+
+/** Aplica todas as entidades sincronizáveis vindas de outro dispositivo (docs/SYNC.md §5 — P11). */
+class RoomAppliers(private val db: AppDatabase) {
+    private val library get() = db.library()
+    private val study get() = db.study()
+    private val flash get() = db.flash()
+    private val raw by lazy { RawSync(db) }
+
     val all: Map<String, EntityApplier> = mapOf(
         "note" to EntityApplier { op ->
-            if (op.isDelete) {
-                study.deleteNote(op.k)
-                return@EntityApplier Outcome.APPLIED
-            }
+            if (op.isDelete) { study.deleteNote(op.k); return@EntityApplier Outcome.APPLIED }
             val d = op.d ?: return@EntityApplier Outcome.SKIPPED
             val (course, rel) = SyncJson.lessonRef(d) ?: return@EntityApplier Outcome.SKIPPED
             if (library.lesson(course, rel) == null) return@EntityApplier Outcome.DEFERRED
             study.putNote(SyncJson.toNote(op.k, d, course, rel))
             Outcome.APPLIED
         },
-        // O progresso nunca é apagado por sincronização.
         "lesson_progress" to EntityApplier { op ->
             val d = op.d ?: return@EntityApplier Outcome.SKIPPED
             val (course, rel) = SyncJson.lessonRef(d) ?: return@EntityApplier Outcome.SKIPPED
             if (library.lesson(course, rel) == null) return@EntityApplier Outcome.DEFERRED
             study.putProgress(SyncJson.toProgress(d, course, rel))
+            Outcome.APPLIED
+        },
+        "deck" to EntityApplier { op ->
+            if (op.isDelete) {
+                flash.cardsOfSnapshot(op.k).forEach { flash.deleteReviewsOfCard(it.id) }
+                flash.deleteCardsOfDeck(op.k)
+                flash.deleteDeckRow(op.k)
+                return@EntityApplier Outcome.APPLIED
+            }
+            val d = op.d ?: return@EntityApplier Outcome.SKIPPED
+            flash.putDeck(SyncJson.toDeck(op.k, d))
+            Outcome.APPLIED
+        },
+        "card" to EntityApplier { op ->
+            if (op.isDelete) {
+                flash.deleteReviewsOfCard(op.k)
+                flash.deleteCard(op.k)
+                return@EntityApplier Outcome.APPLIED
+            }
+            val d = op.d ?: return@EntityApplier Outcome.SKIPPED
+            val deckId = d.str("deck") ?: return@EntityApplier Outcome.SKIPPED
+            if (flash.deck(deckId) == null) return@EntityApplier if (raw.deletedHere("deck", deckId)) Outcome.SKIPPED else Outcome.DEFERRED
+            val existing = flash.card(op.k)
+            val lref = d.obj("lesson")?.let { SyncJson.lessonRef(it) }
+            val baseObj = d.obj("base")
+            val newBaseJson = if (SyncJson.parseBase(baseObj) != null) baseObj.toString() else existing?.schedBaseJson
+            val updated = (existing ?: CardEntity(id = op.k, deckId = deckId, front = "", back = "", createdAt = d.long("created") ?: 0)).copy(
+                deckId = deckId,
+                front = d.str("front") ?: "",
+                back = d.str("back") ?: "",
+                sourceCourseId = lref?.first,
+                sourceLessonRel = lref?.second,
+                sourceTimestampSec = d.double("ts"),
+                schedBaseJson = newBaseJson,
+                createdAt = d.long("created") ?: existing?.createdAt ?: 0,
+                updatedAt = d.long("updated") ?: 0,
+            )
+            flash.putCard(updated)
+            if (newBaseJson != null && newBaseJson != existing?.schedBaseJson) SyncJson.replayCard(db, op.k)
+            Outcome.APPLIED
+        },
+        "review" to EntityApplier { op ->
+            if (op.isDelete) return@EntityApplier Outcome.SKIPPED
+            if (flash.review(op.k) != null) return@EntityApplier Outcome.APPLIED
+            val d = op.d ?: return@EntityApplier Outcome.SKIPPED
+            val cardId = d.str("card") ?: return@EntityApplier Outcome.SKIPPED
+            if (flash.card(cardId) == null) return@EntityApplier if (raw.deletedHere("card", cardId)) Outcome.SKIPPED else Outcome.DEFERRED
+            flash.putReview(
+                ReviewEntity(
+                    id = op.k,
+                    cardId = cardId,
+                    rating = (d.long("rating") ?: 3L).toInt().coerceIn(1, 4),
+                    reviewedAt = d.long("at") ?: 0L,
+                    stateBefore = d.str("stateBefore") ?: "new",
+                    intervalBefore = (d.long("intervalBefore") ?: 0L).toInt(),
+                    intervalAfter = (d.long("intervalAfter") ?: 0L).toInt(),
+                    easeAfter = d.double("easeAfter") ?: 2.5,
+                    stabilityAfter = d.double("stabilityAfter"),
+                    difficultyAfter = d.double("difficultyAfter"),
+                    durationMs = (d.long("ms") ?: 0L).toInt(),
+                ),
+            )
+            SyncJson.replayCard(db, cardId)
+            Outcome.APPLIED
+        },
+        "study_session" to EntityApplier { op ->
+            if (op.isDelete) return@EntityApplier Outcome.SKIPPED
+            if (db.sessions().byId(op.k) != null) return@EntityApplier Outcome.APPLIED
+            val d = op.d ?: return@EntityApplier Outcome.SKIPPED
+            val lref = d.obj("lesson")?.let { SyncJson.lessonRef(it) }
+            db.sessions().put(
+                StudySessionEntity(
+                    id = op.k,
+                    courseId = lref?.first,
+                    lessonRel = lref?.second,
+                    startedAt = d.long("start") ?: 0L,
+                    endedAt = d.long("end") ?: 0L,
+                    seconds = (d.long("seconds") ?: 0L).toInt().coerceAtLeast(0),
+                    source = d.str("source") ?: "video",
+                ),
+            )
+            Outcome.APPLIED
+        },
+        "pdf_highlight" to EntityApplier { op ->
+            if (op.isDelete) { db.pdf().deleteHighlight(op.k); return@EntityApplier Outcome.APPLIED }
+            val d = op.d ?: return@EntityApplier Outcome.SKIPPED
+            val (course, rel) = SyncJson.lessonRef(d) ?: return@EntityApplier Outcome.SKIPPED
+            db.pdf().putHighlight(
+                PdfHighlightEntity(op.k, course, rel, d.str("asset"), (d.long("page") ?: 1L).toInt(), d.str("rects") ?: "[]", d.str("text") ?: "", d.str("color") ?: "yellow", d.long("created") ?: 0L),
+            )
+            Outcome.APPLIED
+        },
+        "task" to EntityApplier { op ->
+            if (op.isDelete) { db.planner().deleteTask(op.k); return@EntityApplier Outcome.APPLIED }
+            val d = op.d ?: return@EntityApplier Outcome.SKIPPED
+            db.planner().putTask(
+                TaskEntity(op.k, d.str("title") ?: "", d.str("notes") ?: "", d.str("dueDate"), d.str("status") ?: "todo", d.str("planId"), d.str("courseId"), d.str("reminderTime"), d.long("created") ?: 0L, d.long("updated") ?: 0L),
+            )
+            Outcome.APPLIED
+        },
+        "notebook" to EntityApplier { op ->
+            if (op.isDelete) { db.notebooks().deletePagesOfNotebook(op.k); db.notebooks().deleteNotebookRow(op.k); return@EntityApplier Outcome.APPLIED }
+            val d = op.d ?: return@EntityApplier Outcome.SKIPPED
+            db.notebooks().putNotebook(NotebookEntity(op.k, d.str("title") ?: "", d.long("created") ?: 0L, d.long("updated") ?: 0L))
+            Outcome.APPLIED
+        },
+        "notebook_page" to EntityApplier { op ->
+            if (op.isDelete) { db.notebooks().deletePage(op.k); return@EntityApplier Outcome.APPLIED }
+            val d = op.d ?: return@EntityApplier Outcome.SKIPPED
+            val nbId = d.str("notebook") ?: return@EntityApplier Outcome.SKIPPED
+            if (db.notebooks().notebook(nbId) == null) return@EntityApplier Outcome.DEFERRED
+            db.notebooks().putPage(NotebookPageEntity(op.k, nbId, d.str("title") ?: "", d.str("content") ?: "", d.str("drawing") ?: "[]", (d.long("position") ?: 0L).toInt(), d.long("created") ?: 0L, d.long("updated") ?: 0L))
+            Outcome.APPLIED
+        },
+        "mindmap" to EntityApplier { op ->
+            if (op.isDelete) { db.mindMaps().delete(op.k); return@EntityApplier Outcome.APPLIED }
+            val d = op.d ?: return@EntityApplier Outcome.SKIPPED
+            db.mindMaps().put(MindMapEntity(op.k, d.str("title") ?: "", d.str("data") ?: "{}", d.long("created") ?: 0L, d.long("updated") ?: 0L))
+            Outcome.APPLIED
+        },
+        "setting" to EntityApplier { op ->
+            if (op.k !in SYNC_SAFE_SETTINGS) return@EntityApplier Outcome.SKIPPED
+            if (op.isDelete) { db.sync().deleteKv(op.k); return@EntityApplier Outcome.APPLIED }
+            val v = op.d?.str("value") ?: return@EntityApplier Outcome.SKIPPED
+            db.sync().putKv(KvEntity(op.k, v))
             Outcome.APPLIED
         },
     )

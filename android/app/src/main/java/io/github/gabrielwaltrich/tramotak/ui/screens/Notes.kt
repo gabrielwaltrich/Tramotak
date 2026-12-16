@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -74,6 +75,24 @@ fun NotesScreen(app: TramotakApp, nav: Nav, modifier: Modifier) {
                         Text(coursePrefix + lessonTitleOf(n.lessonRel) + timeSuffix, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         Text(n.body)
                     }
+                    IconButton(onClick = {
+                        scope.launch {
+                            val t = System.currentTimeMillis() / 1000
+                            val nbs = app.db.notebooks().notebooksSnapshot()
+                            val nbId = nbs.firstOrNull()?.id ?: io.github.gabrielwaltrich.tramotak.data.Repository.newId().also {
+                                app.db.notebooks().putNotebook(io.github.gabrielwaltrich.tramotak.data.NotebookEntity(it, "Anotações dos cursos", t, t))
+                            }
+                            val link = n.timestampSec?.let { "[${lessonTitleOf(n.lessonRel)} (${fmtTime(it)})](#/lesson/${n.courseId}|${n.lessonRel}?t=$it)" }
+                                ?: "[${lessonTitleOf(n.lessonRel)}](#/lesson/${n.courseId}|${n.lessonRel})"
+                            app.db.notebooks().putPage(
+                                io.github.gabrielwaltrich.tramotak.data.NotebookPageEntity(
+                                    io.github.gabrielwaltrich.tramotak.data.Repository.newId(), nbId, lessonTitleOf(n.lessonRel),
+                                    "$link\n\n${n.body}\n", "[]", 0, t, t,
+                                ),
+                            )
+                            notice = "Anotação enviada para o caderno com link clicável."
+                        }
+                    }) { Icon(Icons.Filled.EditNote, contentDescription = "Enviar para caderno") }
                     IconButton(onClick = { cardFrom = n }) { Icon(Icons.Filled.Style, contentDescription = "Criar flashcard") }
                     IconButton(onClick = { editing = n }) { Icon(Icons.Filled.Edit, contentDescription = "Editar") }
                     IconButton(onClick = { scope.launch { repo.deleteNote(n.syncId) } }) { Icon(Icons.Filled.Delete, contentDescription = "Apagar") }

@@ -19,10 +19,10 @@ interface VersionStore {
 data class ApplyResult(val applied: Int = 0, val stale: Int = 0, val deferred: Int = 0, val rejected: Int = 0)
 
 /**
- * Entidades do protocolo que este app conhece mas ainda não aplica (baralhos, cartas, revisões, sessões). Suas operações
- * ficam guardadas em `sync_deferred`, sem aplicar, e entram quando o applier existir (`retryDeferred`).
+ * Entidades do protocolo que este app conhece mas ainda não aplica diretamente: ficam guardadas em `sync_deferred`,
+ * sem descartar, até um applier existir (`retryDeferred`).
  */
-val KNOWN_UNSUPPORTED = setOf("deck", "card", "review", "study_session")
+val KNOWN_UNSUPPORTED = setOf("question_bank", "question", "exam", "attempt", "attempt_answer", "study_plan", "plan_lesson", "lesson_review", "ai_chat", "course_chat")
 
 /**
  * Convergência (docs/SYNC.md §1 e §5): o mesmo conjunto de operações, em qualquer ordem e repetido, dá o mesmo estado.

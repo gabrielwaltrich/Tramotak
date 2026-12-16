@@ -127,4 +127,4 @@ Prioridades revistas em 17/10/2026, depois do levantamento de apps parecidos e d
 6. **Revisão intensiva antes de prova** (baralho ou tópico fora do limite diário) e **carta a partir de um grifo do
    PDF** com um clique.
 7. **Tradução da interface** (preparar o app para vários idiomas; inglês e espanhol pelo Weblate, plano Libre).
-8. Mais adiante: sistema de plugins, perfis no mesmo computador, sincronização própria e app de celular.
+8. Mais adiante: sistema de plugins, perfis no mesmo computador. *(Sincronização via Google Drive e app Android com paridade P1–P11 já implementados em `android/` — ver [ROADMAP-ANDROID.md](ROADMAP-ANDROID.md) e [GUIA-ANDROID.md](GUIA-ANDROID.md).)*

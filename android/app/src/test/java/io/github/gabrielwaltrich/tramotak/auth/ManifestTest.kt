@@ -24,7 +24,8 @@ class ManifestTest {
         assertTrue(rules.contains("<device-transfer>") && rules.contains("<cloud-backup>"))
     }
 
-    @Test fun soOLauncherEExportado() {
-        assertTrue(Regex("""android:exported="true"""").findAll(app).count() == 1)
+    @Test fun soOLauncherEOWidgetSaoExportados() {
+        assertTrue(Regex("""android:exported="true"""").findAll(app).count() == 2)
+        assertTrue(app.contains("""android:name=".widget.TramotakWidgetProvider""""))
     }
 }

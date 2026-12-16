@@ -24,6 +24,8 @@ interface SyncTransport {
     /** Grava um arquivo novo (nunca sobrescreve) na pasta deste dispositivo. */
     suspend fun writeLog(self: String, name: String, content: String)
     suspend fun announce(self: String, protocol: Int, nickname: String)
+    suspend fun ownFiles(self: String): List<PeerFile> = emptyList()
+    suspend fun removeOwnFile(fileId: String) {}
 }
 
 /**
@@ -50,7 +52,7 @@ const val MAX_FILE_OPS = 250_000
  * Versão dos appliers (entidades que este app aplica). Quando sobe, os cursores são zerados e os logs relidos (aplicar é
  * idempotente): assim um applier novo enxerga o histórico que antes só foi guardado.
  */
-const val APPLIERS_VERSION = 1
+const val APPLIERS_VERSION = 2
 
 private fun kindOf(name: String): String? = when {
     Regex("^log-.+\\.jsonl$").matches(name) -> "log"
@@ -110,7 +112,7 @@ class SyncRunner(
 ) {
     private val sync get() = db.sync()
     private val raw = RawSync(db)
-    private val applier = SyncApplier(RoomVersionStore(sync, raw), RoomAppliers(db.library(), db.study()).all, clock = device.clock, now = now)
+    private val applier = SyncApplier(RoomVersionStore(sync, raw), RoomAppliers(db).all, clock = device.clock, now = now)
 
     private class Budget(var left: Long, var exhausted: Boolean = false)
 
@@ -209,8 +211,29 @@ class SyncRunner(
             batch.forEach { sync.markSent(it.e, it.k, it.hlc) }
             pushed += batch.size
         }
+        compactIfNeeded(self)
         device.persist()
         return SyncSummary(pulled, pushed, raw.deferredCount(), peers.size, tooNew, rejected, failed, warnings)
+    }
+
+    /** Compacta os logs próprios num snapshot quando a pasta passa de 50 logs (docs/SYNC.md §4 / issue 008). */
+    private suspend fun compactIfNeeded(self: String) {
+        val own = runCatching { transport.ownFiles(self) }.getOrNull() ?: return
+        val logs = own.filter { kindOf(it.name) == "log" }.sortedBy { it.name }
+        if (logs.size <= 50) return
+        val oldSnaps = own.filter { kindOf(it.name) == "snapshot" }
+        val entries = sync.allLog().filter { it.d != null || it.op == "del" }
+        val coversJson = logs.joinToString(",") { kotlinx.serialization.json.JsonPrimitive(it.name).toString() }
+        val header = """{"snapshot":1,"dev":${kotlinx.serialization.json.JsonPrimitive(self)},"covers":[$coversJson]}"""
+        val body = buildString {
+            append(header).append('\n')
+            for (it in entries) {
+                append(OpsJson.toLine(RemoteOp(it.e, it.k, it.op, it.hlc, parseJsonObject(it.d)), self)).append('\n')
+            }
+        }
+        val hlc = entries.lastOrNull()?.hlc ?: device.clock.tick()
+        transport.writeLog(self, "snapshot-$hlc-${newSuffix()}.jsonl", body)
+        for (old in logs + oldSnaps) runCatching { transport.removeOwnFile(old.id) }
     }
 
     /** Operações que esperavam o curso existir aqui (depois de importar ou reler um curso). */

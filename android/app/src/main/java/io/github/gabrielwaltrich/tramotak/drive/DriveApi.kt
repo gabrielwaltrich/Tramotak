@@ -19,7 +19,7 @@ private const val API = "https://www.googleapis.com/drive/v3"
 private const val UPLOAD = "https://www.googleapis.com/upload/drive/v3"
 private const val FIELDS = "id,name,mimeType,size,modifiedTime,md5Checksum,shortcutDetails(targetId,targetMimeType)"
 
-data class DriveFile(val id: String, val name: String, val mimeType: String, val size: Long, val version: String, val modifiedMs: Long) {
+data class DriveFile(val id: String, val name: String, val mimeType: String, val size: Long, val version: String, val modifiedMs: Long, val ownedByMe: Boolean = true) {
     val isFolder: Boolean get() = mimeType == FOLDER_MIME
 }
 
@@ -130,8 +130,19 @@ class DriveApi(private val tokens: TokenProvider, private val http: Http = UrlCo
     suspend fun readText(fileId: String): String =
         send("GET", "$API/files/${enc(fileId)}?alt=media&supportsAllDrives=true").body.decodeToString()
 
+    suspend fun downloadBytes(fileId: String): ByteArray =
+        send("GET", "$API/files/${enc(fileId)}?alt=media&supportsAllDrives=true").body
+
+    suspend fun deleteFile(fileId: String) {
+        send("DELETE", "$API/files/${enc(fileId)}?supportsAllDrives=true")
+    }
+
+    suspend fun trashFile(fileId: String) {
+        send("PATCH", "$API/files/${enc(fileId)}?supportsAllDrives=true", mapOf("Content-Type" to "application/json"), """{"trashed":true}""".toByteArray())
+    }
+
     suspend fun foldersNamed(prefix: String): List<DriveFile> =
-        list("name contains ${quote(prefix)} and mimeType = '$FOLDER_MIME' and trashed = false", "id,name,mimeType").filter { it.name.startsWith(prefix) }
+        list("name contains ${quote(prefix)} and mimeType = '$FOLDER_MIME' and trashed = false", "id,name,mimeType,ownedByMe").filter { it.name.startsWith(prefix) }
 
     suspend fun files(folderId: String): List<DriveFile> = children(folderId).filter { !it.isFolder }
 
@@ -178,6 +189,7 @@ class DriveApi(private val tokens: TokenProvider, private val http: Http = UrlCo
                 size = o["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
                 version = o["md5Checksum"]?.jsonPrimitive?.content ?: modified.orEmpty(),
                 modifiedMs = modified?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0,
+                ownedByMe = o["ownedByMe"]?.jsonPrimitive?.content != "false",
             )
         }
     }

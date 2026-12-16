@@ -21,10 +21,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Style
@@ -129,13 +132,18 @@ fun LessonScreen(app: TramotakApp, d: Detail.Lesson, nav: Nav) {
     var countdown by remember { mutableStateOf<Int?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var subtitles by remember { mutableStateOf(listOf<AssetEntity>()) }
+    var pdfAttachments by remember { mutableStateOf(listOf<AssetEntity>()) }
+    var downloadingOffline by remember { mutableStateOf(false) }
+    val enterPip = io.github.gabrielwaltrich.tramotak.ui.LocalEnterPip.current
 
     LaunchedEffect(d.course, d.rel) {
         loaded = false
         val all = repo.lessons(d.course)
         lesson = all.firstOrNull { it.relPath == d.rel }
         next = all.getOrNull(all.indexOfFirst { it.relPath == d.rel } + 1)
-        subtitles = repo.assets(d.course, d.rel).filter { it.kind == "subtitle" }
+        val allAssets = repo.assets(d.course, d.rel)
+        subtitles = allAssets.filter { it.kind == "subtitle" }
+        pdfAttachments = allAssets.filter { it.kind != "subtitle" && it.relPath.endsWith(".pdf", true) }
         initialPos = d.startAt ?: repo.progress(d.course, d.rel)?.positionSec
         offlinePath = app.db.aiLocal().offlineFile(d.course, d.rel)?.localPath
         loaded = true
@@ -264,12 +272,20 @@ fun LessonScreen(app: TramotakApp, d: Detail.Lesson, nav: Nav) {
                                 },
                                 color = Color.White, modifier = Modifier.padding(16.dp),
                             )
-                            if (doc && lesson?.fileId?.isNotEmpty() == true) Button(onClick = {
-                                val id = lesson!!.fileId
-                                val intent = if (isLocalFile) Intent(Intent.ACTION_VIEW, Uri.parse(id)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                else Intent(Intent.ACTION_VIEW, Uri.parse("https://drive.google.com/file/d/$id/view"))
-                                runCatching { context.startActivity(intent) }
-                            }) { Text(if (isLocalFile) "Abrir com outro app" else "Abrir no Drive") }
+                            if (doc && lesson?.fileId?.isNotEmpty() == true) {
+                                val isPdf = d.rel.endsWith(".pdf", true)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (isPdf) Button(onClick = {
+                                        nav.open(Detail.Pdf(d.course, d.rel, lesson!!.fileId, lesson!!.title))
+                                    }) { Text("Abrir no leitor do app") }
+                                    OutlinedButton(onClick = {
+                                        val id = lesson!!.fileId
+                                        val intent = if (isLocalFile) Intent(Intent.ACTION_VIEW, Uri.parse(id)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        else Intent(Intent.ACTION_VIEW, Uri.parse("https://drive.google.com/file/d/$id/view"))
+                                        runCatching { context.startActivity(intent) }
+                                    }) { Text(if (isLocalFile) "Outro app" else "Abrir no Drive") }
+                                }
+                            }
                         }
                     }
                 }
@@ -296,7 +312,46 @@ fun LessonScreen(app: TramotakApp, d: Detail.Lesson, nav: Nav) {
                     IconButton(onClick = { scope.launch { repo.setFavorite(d.course, d.rel, mine?.favorite != true) } }) {
                         Icon(if (mine?.favorite == true) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = "Favorita")
                     }
+                    if (player != null) IconButton(onClick = enterPip) {
+                        Icon(Icons.Filled.PictureInPictureAlt, contentDescription = "Picture-in-picture")
+                    }
+                    val curLesson = lesson
+                    if (curLesson != null && d.course.startsWith(io.github.gabrielwaltrich.tramotak.data.DRIVE_ROOT_PREFIX) && curLesson.fileId.isNotEmpty()) {
+                        IconButton(
+                            enabled = !downloadingOffline,
+                            onClick = {
+                                scope.launch {
+                                    if (hasOffline) {
+                                        app.offline.removeLesson(d.course, d.rel)
+                                        offlinePath = null
+                                        notice = "Cópia offline removida."
+                                    } else {
+                                        downloadingOffline = true; notice = "Baixando aula para uso offline…"
+                                        try {
+                                            val wifiOnly = app.db.sync().kv("offline.wifiOnly") != "0"
+                                            val saved = app.offline.downloadLesson(curLesson, wifiOnly)
+                                            offlinePath = saved.localPath
+                                            notice = "Aula baixada para assistir offline."
+                                        } catch (e: Exception) { notice = e.message }
+                                        downloadingOffline = false
+                                    }
+                                }
+                            },
+                        ) {
+                            Icon(if (hasOffline) Icons.Filled.CloudDone else Icons.Filled.CloudDownload, contentDescription = if (hasOffline) "Salva offline" else "Baixar offline")
+                        }
+                    }
                     next?.let { n -> AssistChip(onClick = { nav.back(); nav.open(Detail.Lesson(d.course, n.relPath)) }, label = { Text("Próxima") }) }
+                }
+            }
+            if (pdfAttachments.isNotEmpty()) item {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pdfAttachments.forEach { a ->
+                        AssistChip(
+                            onClick = { nav.open(Detail.Pdf(d.course, d.rel, a.fileId, lessonTitleOf(a.relPath), assetRel = a.relPath)) },
+                            label = { Text("PDF: ${lessonTitleOf(a.relPath).take(22)}") },
+                        )
+                    }
                 }
             }
             notice?.let { msg -> item { Text(msg, Modifier.padding(16.dp, 6.dp), color = MaterialTheme.colorScheme.primary) } }

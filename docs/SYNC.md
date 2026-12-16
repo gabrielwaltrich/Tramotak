@@ -137,12 +137,12 @@ cada lado transcreve ou recebe como arquivo opcional numa versão futura), `cour
 - Nada sai do Drive da própria pessoa; o conteúdo dos logs não é cifrado além do que o Google já faz (decisão a rever: opção
   de senha para cifrar os logs).
 
-## 8. Estado da implementação (desktop)
+## 8. Estado da implementação (desktop e Android)
 
-Feito: relógio, migrações, gatilhos, aplicação com conflitos e *replay* de revisões, motor de rodada (`runSync`), transporte pelo
-Drive, painel em Configurações → Google Drive, vetores compartilhados. Entidades já sincronizadas: anotações, progresso,
-baralhos, cartas, revisões e sessões de estudo, com compactação (`snapshot-*`). Faltam as demais (§5). No Android: anotações e
-progresso aplicados; a compactação (escrita de snapshot e remoção de logs) ainda não é feita pelo Android (ele **lê** snapshots).
+Feito no desktop: relógio, migrações, gatilhos, aplicação com conflitos e *replay* de revisões, motor de rodada (`runSync`), transporte pelo
+Drive, painel em Configurações → Google Drive, vetores compartilhados. Entidades sincronizadas: anotações, progresso, baralhos, cartas, revisões e sessões de estudo, com compactação (`snapshot-*`).
+
+Feito no Android (`APPLIERS_VERSION = 2`): anotações, progresso, baralhos, cartas (com `base`), revisões (união + replay FSRS idêntico ao desktop, passando `tests/sync-vectors/flashcards.json`), sessões de estudo, grifos de PDF, tarefas, cadernos, mapas mentais e configurações seguras, além de compactação de snapshots (`> 50` logs), filtro `ownedByMe` e backup/restauração no Drive com rotação de `deviceId`.
 
 ## 9. Fases de implementação (desktop)
 

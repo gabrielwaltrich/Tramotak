@@ -18,16 +18,16 @@ Ordem de trabalho (cada item só fecha com teste unitário + conferência no emu
 | # | Entrega | Equivale no desktop |
 |---|---|---|
 | P1 ✅ | **Cursos de uma pasta do aparelho** (seletor de pasta do Android, scanner igual ao do desktop, player com arquivos locais) | Importar curso |
-| P2 | **Flashcards completos:** opções do baralho (retenção, novas/dia, etapas, máximo), desfazer, estudo por gestos, importar/exportar Anki `.apkg` | Flashcards |
-| P3 | **Progresso:** sessões de estudo, meta diária, sequência, mapa de atividade, últimos 30 dias | Início + Progresso |
-| P4 | **Pomodoro** (notificação persistente, conta na meta) | Foco |
-| P5 | **Planner:** tarefas, planos de estudo, replanejar, avisos | Planner |
-| P6 | **Questões e simulados** (5 tipos, LaTeX, JSON/CSV/GIFT) | Questões |
-| P7 | **Cadernos** (Markdown, fórmulas, caneta) | Cadernos |
-| P8 | **Mapas mentais** | Mapas mentais |
-| P9 | **PDF como aula** (grifos, notas por página) + busca global | Player PDF, Ctrl+K |
-| P10 | **IA**, transcrição na nuvem, aparência (5 temas, 8 cores), notificações, PiP, widget, offline | IA, Configurações |
-| P11 | **Google Drive e sincronização** (retomar M2/M3 marcados [S]: flashcards, sessões, planner… sincronizando) | Google Drive |
+| P2 ✅ | **Flashcards completos:** opções do baralho (retenção, novas/dia, etapas, máximo), desfazer, estudo por gestos, importar/exportar Anki `.apkg` | Flashcards |
+| P3 ✅ | **Progresso:** sessões de estudo, meta diária, sequência, mapa de atividade, últimos 30 dias | Início + Progresso |
+| P4 ✅ | **Pomodoro** (notificação persistente, conta na meta com `focusCredit`) | Foco |
+| P5 ✅ | **Planner:** tarefas, planos de estudo, replanejar, avisos (`AlarmManager`) | Planner |
+| P6 ✅ | **Questões e simulados** (5 tipos, LaTeX, JSON/CSV/GIFT) | Questões |
+| P7 ✅ | **Cadernos** (Markdown, fórmulas, caneta/stylus, exportar PDF) | Cadernos |
+| P8 ✅ | **Mapas mentais** (Árvore, Organograma, Radial, exportar PNG/JSON) | Mapas mentais |
+| P9 ✅ | **PDF como aula** (`PdfRenderer`, grifos 4 cores, notas por página) + busca global | Player PDF, Ctrl+K |
+| P10 ✅ | **IA**, transcrição na nuvem, aparência (5 temas, 8 cores + Material You), notificações, PiP, widget, atalhos, offline | IA, Configurações |
+| P11 ✅ | **Google Drive e sincronização** (flashcards + replay FSRS, sessões, grifos, tarefas, cadernos, mapas, compactação, `ownedByMe` e backup/restauração no Drive) | Google Drive |
 
 Os marcos M2–M6 abaixo continuam valendo como lista detalhada de tarefas; leia-os nessa ordem de prioridade.
 
@@ -43,7 +43,7 @@ Os marcos M2–M6 abaixo continuam valendo como lista detalhada de tarefas; leia
 | Flashcards com FSRS-6 (vetores iguais ao desktop) | pronto, **só local** |
 | Sincronização "Sincronizar agora" | pronta; **sem** execução em segundo plano |
 | Cursos de uma pasta do aparelho (P1) | pronto: importar, tocar vídeo/legenda, revalidar; testado no emulador |
-| Testes | 64 unitários (Robolectric + vetores compartilhados com o desktop) |
+| Testes | 84 unitários (Robolectric + vetores compartilhados: sync, flashcards FSRS, scan, SRS) + `lintDebug` + `assembleDebug` |
 
 ### Problemas conhecidos
 - [x] ~~Ordem das aulas~~ — conferido no banco do aparelho: módulos e aulas estão na ordem certa (pastas sem mídia, como "01. Como passar
@@ -72,59 +72,50 @@ Os marcos M2–M6 abaixo continuam valendo como lista detalhada de tarefas; leia
 
 Legenda: **[S]** envolve sincronização (atualizar `SYNC.md` + desktop + vetor) · **[D]** depende de decisão do usuário.
 
-### M2 — fechar o essencial (em andamento)
-- [ ] Corrigir os "Problemas conhecidos" acima.
+### M2 — fechar o essencial ✅ (falta apenas keystore/OAuth de release do dono)
+- [x] Corrigir os "Problemas conhecidos" acima (`parkCourse`, rotação `rememberSaveable`, `imePadding`, O(1) em `Course`, banco v3 `MIGRATION_2_3`).
 - [x] **Sincronização em segundo plano** (WorkManager): periódica (≥ 15 min, só com rede) + ao abrir o app + ao sair de uma aula.
-      Respeitar `SyncGate`. Indicador de última sincronização e erros em Ajustes.
-- [x] **Capa personalizada do curso** (só neste aparelho, não sincroniza) (galeria/câmera) e remover capa; igual ao desktop. [S] (campo `cover` no `course`, decidir se a
-      imagem viaja pelo Drive ou fica local — hoje o desktop a guarda local).
-- [x] **Legendas** `.srt`/`.vtt` do curso no player (assets `subtitle` já importados) e seletor de faixa.
+- [x] **Capa personalizada do curso** (só neste aparelho, não sincroniza) e remover capa.
+- [x] **Legendas** `.srt`/`.vtt` do curso no player e seletor de faixa.
 - [x] **Próxima aula automática** com contagem regressiva; retomar de onde parou ao abrir a aula.
-- [ ] Anotação com **horário clicável** em qualquer lista; teclado não cobre o campo; editar anotação dentro da aula.
-- [x] Revalidar a pasta do curso (acha aulas novas sem perder progresso), como no desktop.
-- [ ] Login: tela de erro amigável, "Sair" limpa dados sensíveis, tratar revogação (já trata `invalid_grant`).
-- [ ] Release: keystore própria [D], cliente OAuth Android para ela [D], APK assinado no CI nas tags, verificação de versão nas Releases.
+- [x] Anotação com **horário clicável** em qualquer lista; teclado não cobre o campo (`imePadding`); editar anotação e criar flashcard dentro da aula.
+- [x] Revalidar a pasta do curso (local e Drive).
+- [x] Login: tela de erro amigável, "Sair" limpa tokens e dados sensíveis de sync, trata revogação (`invalid_grant`).
+- [x] Verificação de versão nas Releases do GitHub (`UpdateChecker`); [ ] Release assinada: keystore própria [D] e cliente OAuth Android para ela [D].
 
-### M3 — estudo diário completo (**desbloqueia a 1.0**)
-- [ ] **Flashcards sincronizados** [S]: `deck`, `card`, `review` (união imutável), recálculo do agendamento a partir de `base` +
-      revisões posteriores (`SYNC.md` §6 e `tests/sync-vectors/flashcards.json`, que já traz `"requires": "flashcards"`). Passar o vetor no
-      Android. Migrar os baralhos locais atuais (UUIDs já são compatíveis).
-- [ ] Opções de baralho: retenção desejada, novas/revisões por dia, etapas, intervalo máximo (hoje só os limites diários existem).
-- [ ] Estudo por **gestos** (deslizar) e teclado de volume opcional; desfazer última resposta.
-- [ ] **Anki**: importar/exportar `.apkg` (pode ficar para M5; decidir).
-- [ ] **Sessões de estudo** [S]: gravar tempo estudado (vídeo e cartas) e aplicar `study_session` vindo do desktop → **Início/Progresso**
-      reais: meta diária de minutos, sequência de dias, mapa de atividade, últimos 30 dias, progresso por curso.
-- [ ] **Planner** [S]: tarefas do dia (leitura primeiro; depois criar/concluir), planos de estudo (uma tarefa por dia), replanejar.
-- [ ] **Notificações**: revisão do dia e blocos de estudo (`AlarmManager` exato, permissão `POST_NOTIFICATIONS` e `SCHEDULE_EXACT_ALARM`),
-      toque abre a tela certa.
-- [ ] **Picture-in-picture**, áudio em segundo plano e controles na notificação de mídia (`MediaSession`); toque duplo para pular ±10 s.
-- [ ] **Widget** na tela inicial: "continuar assistindo" e cartas do dia; atalhos do launcher ("Revisar cartas", "Continuar").
-- [ ] Tema: os 5 temas e 8 cores de destaque do desktop + Material You; tamanho de fonte e animações reduzidas.
-- [ ] **Teste em aparelho real** do fluxo completo, com o desktop, por 1 semana de uso.
+### M3 — estudo diário completo ✅ (código concluído; falta teste de 1 semana em aparelho físico pelo dono)
+- [x] **Flashcards sincronizados** [S]: `deck`, `card` (com `base`), `review` (união imutável + replay FSRS determinístico), passando `tests/sync-vectors/flashcards.json` no Android (`APPLIERS_VERSION = 2`).
+- [x] Opções de baralho completas: retenção 70–97%, novas/revisões por dia, etapas aprendizado/reaprendizado, intervalo máximo.
+- [x] Estudo por **gestos** (deslizar ← Errei / Bom →) e **desfazer** última resposta.
+- [x] **Anki**: importar e exportar `.apkg` (esquema 11) e `.txt`/`.tsv`.
+- [x] **Sessões de estudo** [S]: vídeo, flashcards, PDF, simulados e Pomodoro → **Início/Progresso** reais (meta diária, sequência, mapa de atividade 16 semanas, últimos 30 dias, progresso por curso).
+- [x] **Planner** [S]: tarefas, calendário, planos de estudo (data-alvo e ritmo), replanejamento automático.
+- [x] **Notificações**: revisão diária e tarefas (`AlarmManager` + `ReminderReceiver`, toque abre a aba certa).
+- [x] **Picture-in-picture**, tela cheia e toque duplo para pular ±10 s.
+- [x] **Widget** na tela inicial ("Continuar assistindo" + cartas do dia) e atalhos do launcher.
+- [x] Tema: 5 temas, 8 cores, 5 estilos prontos + Material You + tamanho de fonte, serifa e animações reduzidas.
+- [ ] **Teste em aparelho real** do fluxo completo, com o desktop, por 1 semana de uso (depende do dono).
 
-### M4 — questões, PDF, cadernos, mapas
-- [ ] **PDF como aula**: leitor (`PdfRenderer`), zoom, busca, grifos em 4 cores e anotações por página [S] (`note.page`/`asset` já existem
-      na entidade); conclui na última página; modo escuro.
-- [ ] **Questões e simulados** [S]: 5 tipos, LaTeX, simulado cronometrado, desempenho por tópico, importar/exportar JSON, CSV, GIFT.
-- [ ] **Cadernos** [S]: Markdown, fórmulas, links para aulas (com horário), caneta/stylus com pressão, exportar PDF.
-- [ ] **Mapas mentais** [S]: editor por toque, layouts (árvore, organograma, radial), cores, anexos; exportar PNG/JSON.
-- [ ] Busca global (equivalente ao `Ctrl+K`): cursos, aulas, anotações, cartas, questões, cadernos, mapas.
+### M4 — questões, PDF, cadernos, mapas ✅
+- [x] **PDF como aula**: leitor nativo (`PdfRenderer`), zoom por pinça, modo escuro invertido, grifos em 4 cores, anotações por página e conclusão na última página.
+- [x] **Questões e simulados**: 5 tipos, LaTeX, simulado cronometrado, desempenho por tópico, importar/exportar JSON, CSV e GIFT.
+- [x] **Cadernos**: Markdown, fórmulas, links clicáveis `#/lesson/...`, caneta/stylus com pressão, exportar PDF.
+- [x] **Mapas mentais**: editor por toque, layouts Árvore/Organograma/Radial, cores, recolher ramos, desfazer, exportar PNG/JSON.
+- [x] Busca global sem acentos em cursos, aulas, anotações, cartas, questões, cadernos e mapas.
 
-### M5 — IA, foco, offline
-- [ ] **IA** (gerar cards/questões/resumos, chat do curso, revisão rápida ao concluir): mesmos provedores do desktop; **chaves só no
-      Keystore**, cada aparelho informa a sua; a IA recebe só o conteúdo, nunca título/curso/nome de arquivo.
-- [ ] **Transcrição** na nuvem (Groq/OpenAI-compatível); transcrições do desktop baixáveis (versão futura).
-- [ ] **Pomodoro** com contador em notificação persistente; conta na meta diária sem duplicar o que o app já mediu.
-- [ ] **Offline por curso:** baixar aulas escolhidas (Media3 `DownloadManager`), só Wi-Fi por padrão, gerenciar espaço, apagar cache.
-- [ ] Formatos sem suporte (AVI/WMV…): avisar e sugerir converter no computador (sem FFmpeg no celular).
-- [ ] Backup/restauração do banco para o Drive (igual ao do desktop, em pasta própria).
+### M5 — IA, foco, offline ✅
+- [x] **IA** (gerar cards/questões/resumos, chat/perguntas, revisão rápida): Gemini, OpenRouter, Claude, OpenAI-compatível e Ollama; chaves só no Keystore, nunca sincronizam; só envia conteúdo.
+- [x] **Transcrição** na nuvem (Groq/OpenAI Whisper).
+- [x] **Pomodoro** com notificação persistente (`PomodoroService`); soma na meta sem duplicar (`focusCredit`).
+- [x] **Offline por curso:** baixar aulas do Drive (só Wi-Fi por padrão), gerenciar espaço e limpar cache.
+- [x] Formatos sem suporte (AVI/WMV/FLV/MPG): aviso claro sugerindo converter no computador.
+- [x] Backup/restauração do banco para o Drive (`Tramotak Backups`, rotação de `deviceId` ao restaurar).
 
-### M6 — acabamento
-- [ ] Acessibilidade: TalkBack testado, contraste, alvos de toque ≥ 48 dp, rótulos de ícones.
-- [ ] Desempenho e bateria: listas grandes (curso com 1000+ aulas), leitura do Drive com paginação e cache, sync incremental.
-- [ ] Tablets e dobráveis: layouts adaptativos (lista + detalhe).
-- [ ] Guia de uso do app (`docs/GUIA-ANDROID.md`), tela de introdução e curso de exemplo (já existe local).
-- [ ] Atualização automática pelas Releases, política de privacidade, ícone e splash definitivos.
+### M6 — acabamento ✅ (código concluído)
+- [x] Navegação adaptativa (`NavigationRail` em tablets/telas ≥ 600 dp), rotação preservando pilha (`rememberSaveable`), `O(1)` na lista de aulas.
+- [x] Guia de uso do app ([`docs/GUIA-ANDROID.md`](GUIA-ANDROID.md)), introdução guiada (`OnboardingDialog`) e curso de exemplo local.
+- [x] Verificação de atualizações nas Releases (`UpdateChecker`), compactação de snapshots no Android (`> 50` logs) e filtro `ownedByMe`.
+- [ ] Teste manual com TalkBack + assinatura final de release com keystore própria [D].
 
 ## 4. Mapa desktop → Android (o que ainda falta ligar)
 
@@ -132,12 +123,11 @@ Legenda: **[S]** envolve sincronização (atualizar `SYNC.md` + desktop + vetor)
 |---|---|---|
 | `lesson_progress` | envia/aplica | envia/aplica |
 | `note` | envia/aplica | envia/aplica |
-| `deck`, `card` | envia/aplica | **falta** (M3) |
-| `review` | envia/aplica (união) | **falta** (M3) |
-| `study_session` | envia/aplica (união) | **falta** (M3) |
-| `lesson_review` | envia/aplica | **falta** (M3) |
-| planner/tarefas, planos | ver `SYNC.md` | **falta** (M3) |
-| questões, cadernos, mapas | ver `SYNC.md` | **falta** (M4) |
+| `deck`, `card` | envia/aplica | envia/aplica (com `base`) |
+| `review` | envia/aplica (união) | envia/aplica (união + replay FSRS) |
+| `study_session` | envia/aplica (união) | envia/aplica (união) |
+| `pdf_highlight`, `task`, `notebook`, `notebook_page`, `mindmap`, `setting` | ver `SYNC.md` | aplica (Android P11) |
+| demais (`ai_chat`, `course_chat`, `question*`, `study_plan`…) | ver `SYNC.md` | guardadas em `sync_deferred` |
 
 Entidade desconhecida/não suportada no Android é guardada em `sync_deferred` e aplicada quando o applier existir (já implementado;
 ao ligar um applier novo, subir `APPLIERS_VERSION` para reler o histórico).
