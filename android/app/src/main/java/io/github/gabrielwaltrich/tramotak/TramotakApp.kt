@@ -33,6 +33,8 @@ class TramotakApp : Application() {
         private set
     lateinit var pomodoro: io.github.gabrielwaltrich.tramotak.pomodoro.PomodoroController
         private set
+    lateinit var planner: io.github.gabrielwaltrich.tramotak.planner.PlannerRepository
+        private set
 
     val syncGate = io.github.gabrielwaltrich.tramotak.background.SyncGate()
 
@@ -58,6 +60,7 @@ class TramotakApp : Application() {
         auth = AuthManager(this, BuildConfig.GOOGLE_CLIENT_ID, TokenStore(getSharedPreferences("auth", Context.MODE_PRIVATE), KeystoreCipher.create()))
         drive = DriveApi(auth)
         pomodoro = io.github.gabrielwaltrich.tramotak.pomodoro.PomodoroController(this, db, repo, appScope)
+        planner = io.github.gabrielwaltrich.tramotak.planner.PlannerRepository(db)
         appScope.launch { pomodoro.load() }
         // Agendar não pode derrubar o app (nem os testes, onde o WorkManager não está inicializado).
         runCatching { io.github.gabrielwaltrich.tramotak.background.SyncScheduler.schedule(this) }

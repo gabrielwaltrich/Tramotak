@@ -195,7 +195,7 @@ fun LessonScreen(app: TramotakApp, d: Detail.Lesson, nav: Nav) {
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) {
-                    scope.launch { repo.setCompleted(d.course, d.rel, true) }
+                    scope.launch { repo.setCompleted(d.course, d.rel, true); app.planner.syncCompletedPlanTasks(d.course) }
                     if (next != null) countdown = 5
                 }
             }
@@ -292,7 +292,7 @@ fun LessonScreen(app: TramotakApp, d: Detail.Lesson, nav: Nav) {
                 Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     val done = mine?.completedAt != null
                     if (done) OutlinedButton(onClick = { scope.launch { repo.setCompleted(d.course, d.rel, false) } }) { Icon(Icons.Filled.Check, null); Text(" Concluída") }
-                    else Button(onClick = { scope.launch { repo.setCompleted(d.course, d.rel, true) } }) { Text("Marcar como concluída") }
+                    else Button(onClick = { scope.launch { repo.setCompleted(d.course, d.rel, true); app.planner.syncCompletedPlanTasks(d.course) } }) { Text("Marcar como concluída") }
                     IconButton(onClick = { scope.launch { repo.setFavorite(d.course, d.rel, mine?.favorite != true) } }) {
                         Icon(if (mine?.favorite == true) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = "Favorita")
                     }

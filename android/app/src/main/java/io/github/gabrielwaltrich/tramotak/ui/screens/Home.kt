@@ -49,6 +49,7 @@ fun HomeScreen(app: TramotakApp, nav: Nav, modifier: Modifier) {
     val courses by repo.courses.collectAsState(emptyList())
     val done by repo.allCompleted().collectAsState(emptyList())
     val notes by repo.allNotes().collectAsState(emptyList())
+    val tasks by app.planner.tasks.collectAsState(emptyList())
     val sessions by repo.allSessions().collectAsState(emptyList())
     val goalRaw by app.db.sync().kvFlow("study.dailyGoalMin").collectAsState(null)
     val goalMin = (goalRaw?.toIntOrNull() ?: 30).coerceIn(5, 480)
@@ -136,6 +137,20 @@ fun HomeScreen(app: TramotakApp, nav: Nav, modifier: Modifier) {
                     Text(summary)
                     Text("$reviewed revisadas hoje", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(onClick = { nav.goTab(Tab.Review) }) { Text("Revisar") }
+                }
+            }
+        }
+        item {
+            val todayKey = ProgressEngine.dayKey(today)
+            val todayTasks = tasks.filter { it.status != "done" && (it.dueDate == null || it.dueDate <= todayKey) }
+            Card(Modifier.fillMaxWidth().clickable { nav.open(Detail.Planner()) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Planner de hoje", style = MaterialTheme.typography.titleMedium)
+                        Text("${todayTasks.size} pendente(s)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                    if (todayTasks.isEmpty()) Text("Sem tarefas pendentes para hoje. Toque para planejar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else todayTasks.take(3).forEach { t -> Text("• ${t.title}", maxLines = 1) }
                 }
             }
         }

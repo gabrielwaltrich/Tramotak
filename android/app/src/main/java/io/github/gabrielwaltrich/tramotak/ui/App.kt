@@ -35,6 +35,7 @@ import io.github.gabrielwaltrich.tramotak.ui.screens.DrivePickerScreen
 import io.github.gabrielwaltrich.tramotak.ui.screens.HomeScreen
 import io.github.gabrielwaltrich.tramotak.ui.screens.LessonScreen
 import io.github.gabrielwaltrich.tramotak.ui.screens.NotesScreen
+import io.github.gabrielwaltrich.tramotak.ui.screens.PlannerScreen
 import io.github.gabrielwaltrich.tramotak.ui.screens.PomodoroScreen
 import io.github.gabrielwaltrich.tramotak.ui.screens.ProgressScreen
 import io.github.gabrielwaltrich.tramotak.ui.screens.ReviewScreen
@@ -60,6 +61,7 @@ sealed interface Detail {
     data object DrivePicker : Detail
     data object Progress : Detail
     data object Pomodoro : Detail
+    data class Planner(val courseId: String? = null) : Detail
 }
 
 private val DetailStackSaver = listSaver<List<Detail>, String>(
@@ -73,6 +75,7 @@ private val DetailStackSaver = listSaver<List<Detail>, String>(
                 Detail.DrivePicker -> "drivePicker"
                 Detail.Progress -> "progress"
                 Detail.Pomodoro -> "pomodoro"
+                is Detail.Planner -> "planner\u0000${d.courseId ?: ""}"
             }
         }
     },
@@ -87,6 +90,7 @@ private val DetailStackSaver = listSaver<List<Detail>, String>(
                 "drivePicker" -> Detail.DrivePicker
                 "progress" -> Detail.Progress
                 "pomodoro" -> Detail.Pomodoro
+                "planner" -> Detail.Planner(p.getOrNull(1)?.takeIf { it.isNotEmpty() })
                 else -> null
             }
         }
@@ -116,6 +120,7 @@ fun TramotakApp(app: TramotakApp, initialTab: Tab = Tab.Home) {
             Detail.DrivePicker -> DrivePickerScreen(app, nav)
             Detail.Progress -> ProgressScreen(app, nav)
             Detail.Pomodoro -> PomodoroScreen(app, nav)
+            is Detail.Planner -> PlannerScreen(app, nav, detail.courseId)
         }
         return
     }

@@ -88,6 +88,7 @@ fun CourseScreen(app: TramotakApp, id: String, nav: Nav) {
         BackBar(title, nav) {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Mais opções") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Plano de estudos…") }, onClick = { menu = false; nav.open(Detail.Planner(id)) })
                 DropdownMenuItem(text = { Text("Escolher capa…") }, onClick = { menu = false; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
                 if (cover != null) DropdownMenuItem(text = { Text("Remover capa") }, onClick = { menu = false; scope.launch { Covers.delete(repo.setCover(id, null)); cover = null; message = "Capa removida." } })
                 if (io.github.gabrielwaltrich.tramotak.drive.isLocalRoot(id)) DropdownMenuItem(text = { Text("Revalidar pasta") }, onClick = {
