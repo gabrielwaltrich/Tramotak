@@ -75,7 +75,7 @@ function PopMenu<T extends string | number>({ label, icon, value, options, onCha
         {icon}
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 bottom-10 z-10 min-w-36 rounded-lg border border-white/10 bg-black/90 p-1 shadow-xl">
+        <div role="menu" className="absolute right-0 bottom-10 z-10 max-h-[calc(100cqh-4rem)] min-w-36 overflow-y-auto rounded-lg border border-white/10 bg-black/90 p-1 shadow-xl">
           {options.map((o) => (
             <button
               key={String(o.value)}
@@ -473,7 +473,7 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
       ref={containerRef}
       onMouseMove={showControls}
       onMouseLeave={() => !videoRef.current?.paused && setControlsVisible(false)}
-      className={`group relative ${audioOnly ? 'h-28' : 'aspect-video'} w-full overflow-hidden bg-black ${fullscreen ? '' : 'rounded-xl'} ${
+      className={`group relative ${audioOnly ? 'h-28' : 'aspect-video'} w-full overflow-hidden [container-type:size] bg-black ${fullscreen ? '' : 'rounded-xl'} ${
         controlsVisible || !playing ? '' : 'cursor-none'
       }`}
     >

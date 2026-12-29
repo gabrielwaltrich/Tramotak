@@ -919,6 +919,8 @@ test('PDF no leitor do app: busca, grifo, anotação na página, conclusão no f
     // Anotar sobre o grifo, reabrir para editar (sem criar outra) e excluir
     const clickMark = async () => {
       await page.locator('[data-page="2"] [data-highlight]').first().scrollIntoViewIfNeeded()
+      // O aviso de rolagem chega no quadro seguinte e fecharia o menu recém-aberto (acontecia no CI, mais lento).
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
       const mark = (await page.locator('[data-page="2"] [data-highlight]').first().boundingBox())!
       await page.mouse.click(mark.x + 4, mark.y + mark.height / 2)
     }
@@ -956,10 +958,11 @@ test('PDF no leitor do app: busca, grifo, anotação na página, conclusão no f
     await expect(pageBox).toHaveValue('2')
 
     // Clicar no grifo: opções; remover
-    await page.locator('[data-page="2"] [data-highlight]').scrollIntoViewIfNeeded()
-    const mark = (await page.locator('[data-page="2"] [data-highlight]').boundingBox())!
-    await page.mouse.click(mark.x + 4, mark.y + mark.height / 2)
-    await page.getByRole('button', { name: 'Remover grifo' }).click()
+    // A página ainda pode estar rolando até o destaque: tenta de novo se o menu fechar no caminho.
+    await expect(async () => {
+      await clickMark()
+      await page.getByRole('button', { name: 'Remover grifo' }).click({ timeout: 2000 })
+    }).toPass()
     await expect(page.locator('[data-page="2"] [data-highlight]')).toHaveCount(0)
 
     // Chegar ao fim conclui a aula
