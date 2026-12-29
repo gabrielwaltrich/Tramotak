@@ -38,17 +38,17 @@ export function PlayerPage() {
   const rawPage = Number(params.get('p'))
   const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : null
   const asset = params.get('a')
-  return <LessonPlayer key={`${id}:${raw}:${page}:${asset}`} lessonId={Number(id)} startAt={startAt} startPage={page} startAsset={asset} />
+  return <LessonPlayer key={`${id}:${raw}:${page}:${asset}`} lessonId={Number(id)} startAt={startAt} startPage={page} startAsset={asset} startReading={params.get('aba') === 'ler'} />
 }
 
-function LessonPlayer({ lessonId, startAt, startPage, startAsset }: { lessonId: number; startAt: number | null; startPage: number | null; startAsset: string | null }) {
+function LessonPlayer({ lessonId, startAt, startPage, startAsset, startReading }: { lessonId: number; startAt: number | null; startPage: number | null; startAsset: string | null; startReading: boolean }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const toast = useToast()
   const videoRef = useRef<HTMLVideoElement>(null)
   const [autoplay, setAutoplay] = useState(playerPrefs.autoplay)
   const [countdown, setCountdown] = useState<number | null>(null)
-  const [tab, setTab] = useState<'notes' | 'readalong' | 'translation' | 'transcript' | 'ai' | 'attachments'>('notes')
+  const [tab, setTab] = useState<'notes' | 'readalong' | 'translation' | 'transcript' | 'ai' | 'attachments'>(startReading ? 'readalong' : 'notes')
   // Revisão pós-aula: oferta depois de concluir e a janela das perguntas.
   const [offer, setOffer] = useState(false)
   const [reviewOpen, setReviewOpen] = useState(false)
@@ -74,6 +74,8 @@ function LessonPlayer({ lessonId, startAt, startPage, startAsset }: { lessonId: 
     [queryClient, lessonId]
   )
 
+  // Áudio com PDF escolhido: player pequeno. A mesma consulta do painel do PDF.
+  const audioPdf = useQuery({ queryKey: ['audio-pdf', lessonId], queryFn: () => window.api.lessons.audioPdf(lessonId), enabled: lesson.data !== undefined && isAudioPath(lesson.data.relPath), staleTime: 0 })
   const notes = useQuery({ queryKey: queryKeys.notes(lessonId), queryFn: () => window.api.notes.list(lessonId) })
   const isVideo = lesson.data?.kind === 'video'
   const isPdf = lesson.data?.kind === 'document' && isPdfPath(lesson.data.relPath)
@@ -196,6 +198,7 @@ function LessonPlayer({ lessonId, startAt, startPage, startAsset }: { lessonId: 
               lesson={l}
               videoRef={videoRef}
               startAt={startAt}
+              compact={Boolean(audioPdf.data?.selected)}
               onEnded={onEnded}
               onNext={next ? goNext : undefined}
               onPipFollow={followPip}

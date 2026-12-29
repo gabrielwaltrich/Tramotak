@@ -19,7 +19,7 @@ export interface PdfController {
 
 type Popover =
   | { kind: 'selection'; page: number; rects: PdfRect[]; text: string; sentence: string; x: number; y: number }
-  | { kind: 'meaning'; word: string; sentence: string; x: number; y: number }
+  | { kind: 'meaning'; word: string; sentence: string; page: number; x: number; y: number }
   | { kind: 'highlight'; highlight: PdfHighlight; x: number; y: number }
   | { kind: 'note'; page: number; quote: string; highlight: { rects: PdfRect[] } | null; x: number; y: number }
 
@@ -522,7 +522,7 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
                 {popover.text.split(' ').length <= 6 && bareWord(popover.text) && (
                   <button
                     type="button"
-                    onClick={() => setPopover({ kind: 'meaning', word: bareWord(popover.text), sentence: popover.sentence, x: popover.x, y: popover.y })}
+                    onClick={() => setPopover({ kind: 'meaning', word: bareWord(popover.text), sentence: popover.sentence, page: popover.page, x: popover.x, y: popover.y })}
                     className="inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-surface-2"
                   >
                     <BookA size={14} /> Significado
@@ -554,7 +554,7 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
               <div className="w-80">
                 <MineWordForm
                   key={`${popover.word}:${popover.sentence}`}
-                  mined={{ word: popover.word, sentence: popover.sentence, translation: null, timestampSec: null }}
+                  mined={{ word: popover.word, sentence: popover.sentence, translation: null, timestampSec: null, page: popover.page, assetPath: pdfRef.assetPath }}
                   lessonId={pdfRef.lessonId}
                   onClose={() => setPopover(null)}
                 />

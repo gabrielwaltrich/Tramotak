@@ -196,6 +196,29 @@ export function currentLine(lines: ReadAlongLine[], time: number): number {
   return found
 }
 
+/** Intervalo de palavras de uma frase (contando do 0, as duas pontas incluídas). */
+export interface WordRange {
+  from: number
+  to: number
+}
+
+/**
+ * Trecho de uma frase para treinar. As legendas só dão o horário da frase inteira, então o do trecho é estimado pela
+ * posição das letras, com uma folga nas pontas para não cortar palavra.
+ */
+export function slicePhrase<T extends { text: string; start: number; end: number }>(line: T, range: WordRange | null): T {
+  const all = line.text.split(/\s+/).filter(Boolean)
+  if (!range || !all.length) return line
+  const from = Math.max(0, Math.min(range.from, range.to, all.length - 1))
+  const to = Math.min(all.length - 1, Math.max(range.from, range.to))
+  if (from === 0 && to === all.length - 1) return line
+  const total = all.join(' ').length
+  const before = from === 0 ? 0 : all.slice(0, from).join(' ').length + 1
+  const upTo = all.slice(0, to + 1).join(' ').length
+  const at = (chars: number) => line.start + ((line.end - line.start) * chars) / total
+  return { ...line, text: all.slice(from, to + 1).join(' '), start: Math.max(line.start, at(before) - 0.35), end: Math.min(line.end, at(upTo) + 0.35) }
+}
+
 /** Ditado: quais palavras da frase a pessoa acertou (ignora maiúsculas, acentos e pontuação). */
 export function checkDictation(expected: string, typed: string): { words: { text: string; ok: boolean }[]; percent: number } {
   const shown = expected.split(/\s+/).filter((w) => words(w).length)
@@ -246,6 +269,7 @@ export function translationPrompt(lines: string[], context: TranslationContext =
     system: [
       'Você traduz falas de aulas para o português do Brasil, para um estudante que quer entender exatamente o que o professor diz e aprender o idioma original.',
       '- Fidelidade: não resuma, não omita, não acrescente nem explique. Mantenha o grau de certeza, a ênfase e o registro.',
+      '- Pontuação: o original costuma vir de transcrição automática (sobretudo em música), sem pontuação ou com ela no lugar errado. Pontue o português corretamente, pelo sentido, sem copiar esses erros.',
       '- Fluidez: português natural, não palavra por palavra. Expressões idiomáticas viram o equivalente em português. As frases são trechos seguidos da mesma fala e uma pode terminar na seguinte: leia o conjunto, mas traduza cada número só com o que está nele.',
       '- Termos técnicos: use o termo consagrado na área no Brasil; na primeira vez que aparecer, ponha o original entre parênteses. O que se usa em inglês no Brasil fica em inglês. Siga sempre o "glossario" recebido.',
       '- Estrutura acadêmica: preserve numeração, marcadores, títulos, citações (autor, ano), referências a figuras e tabelas, fórmulas, código, unidades, siglas e nomes próprios.',

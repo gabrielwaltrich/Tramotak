@@ -6,14 +6,16 @@ export const mediaUrl = {
   lesson: (id: number, version?: number | null) => `${MEDIA_SCHEME}://lesson/${id}${version ? `?v=${version}` : ''}`,
   asset: (id: number) => `${MEDIA_SCHEME}://asset/${id}`,
   cover: (courseId: number, version: number) => `${MEDIA_SCHEME}://cover/${courseId}?v=${version}`,
+  /** Tradução da IA como legenda (só a janela flutuante usa): só em português, ou com o original junto. */
+  translation: (lessonId: number, dual = false) => `${MEDIA_SCHEME}://translation${dual ? '-dual' : ''}/${lessonId}`,
   transcript: (lessonId: number, version?: number | null) => `${MEDIA_SCHEME}://transcript/${lessonId}${version ? `?v=${version}` : ''}`
 }
 
 /** Extrai o alvo de uma URL do protocolo; `null` se não for válida. */
-export function parseMediaUrl(url: string): { type: 'lesson' | 'asset' | 'transcript' | 'cover'; id: number } | null {
-  const match = new RegExp(`^${MEDIA_SCHEME}://(lesson|asset|transcript|cover)/(\\d+)/?(\\?[^#]*)?$`).exec(url)
+export function parseMediaUrl(url: string): { type: 'lesson' | 'asset' | 'transcript' | 'cover' | 'translation' | 'translation-dual'; id: number } | null {
+  const match = new RegExp(`^${MEDIA_SCHEME}://(lesson|asset|transcript|cover|translation|translation-dual)/(\\d+)/?(\\?[^#]*)?$`).exec(url)
   if (!match) return null
-  return { type: match[1] as 'lesson' | 'asset' | 'transcript' | 'cover', id: Number(match[2]) }
+  return { type: match[1] as 'lesson' | 'asset' | 'transcript' | 'cover' | 'translation' | 'translation-dual', id: Number(match[2]) }
 }
 
 /** Recursos do pdf.js (fontes padrão, mapas de caracteres, decodificadores wasm, perfis de cor) servidos pelo app. */

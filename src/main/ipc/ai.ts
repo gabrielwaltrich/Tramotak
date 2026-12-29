@@ -82,10 +82,10 @@ export function registerAiIpc(db: Database): void {
   ipcMain.handle(IPC.aiModels, (_e, provider: unknown) => listModels(clientConfig(db, assertProvider(provider)), AbortSignal.timeout(20_000)))
 
   // "Ler junto": só as frases faladas/escritas da aula vão para a IA.
-  const asker = (provider = getSettings(db).aiProvider): Ask => {
+  const asker = (provider = getSettings(db).aiProvider, quick = false): Ask => {
     if (provider === 'none') throw new Error('Escolha um provedor de IA nas Configurações.')
     const config = clientConfig(db, provider)
-    return async ({ system, user }) => (await chat(config, { system, messages: [{ role: 'user', content: user }], maxTokens: 8000, json: true })).text
+    return async ({ system, user }) => (await chat(config, { system, messages: [{ role: 'user', content: user }], maxTokens: 8000, json: true, quick })).text
   }
   // Uma tradução por vez; o andamento fica aqui para a tela reencontrar ao voltar para a aula.
   let translating: { lessonId: number; provider: AiProvider; done: number; total: number; result: Promise<(string | null)[]> } | null = null
@@ -103,7 +103,7 @@ export function registerAiIpc(db: Database): void {
     // Sem escolha na hora, vale a IA das Configurações.
     const provider = chosen == null ? getSettings(db).aiProvider : assertProvider(chosen)
     if (provider === 'none') throw new Error('Escolha um provedor de IA nas Configurações.')
-    const ask = asker(provider)
+    const ask = asker(provider, true)
     const current = { lessonId: id, provider, done: 0, total: 0, result: Promise.resolve<(string | null)[]>([]) }
     translating = current
     current.result = translateLesson(db, id, ask, redo === true, (done, total) => Object.assign(current, { done, total })).finally(() => {
@@ -111,7 +111,7 @@ export function registerAiIpc(db: Database): void {
     })
     return current.result
   })
-  ipcMain.handle(IPC.aiWordMeaning, (_e, word: unknown, sentence: unknown) => wordMeaning(String(word).slice(0, 100), String(sentence).slice(0, 1000), asker()))
+  ipcMain.handle(IPC.aiWordMeaning, (_e, word: unknown, sentence: unknown) => wordMeaning(String(word).slice(0, 100), String(sentence).slice(0, 1000), asker(undefined, true)))
 
   ipcMain.handle(IPC.aiSource, (_e, ref: AiSourceRef) => resolveSource(db, ref))
 

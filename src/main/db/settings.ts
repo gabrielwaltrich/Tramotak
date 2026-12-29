@@ -3,6 +3,7 @@ import { AI_PROVIDER_IDS, DEFAULT_AI_MODELS, MODEL_NAME, type AiModels } from '@
 import { WHISPER_MODELS } from '@shared/media'
 import { normalizeAppearance } from '@shared/appearance'
 import { DEFAULT_PIP_SETTINGS, normalizePipSettings } from '@shared/pip'
+import { DEFAULT_SUBTITLE_LOOK, normalizeSubtitleLook } from '@shared/subtitles'
 import { DEFAULT_REVIEW_SETTINGS, normalizeReviewSettings } from '@shared/review'
 import { DEFAULT_POMODORO_SETTINGS, normalizePomodoroSettings } from '@shared/pomodoro'
 import type { Database } from './database'
@@ -30,6 +31,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoUpdateCheck: true,
   betaUpdates: false,
   appearance: null,
+  subtitles: DEFAULT_SUBTITLE_LOOK,
   pip: DEFAULT_PIP_SETTINGS,
   review: DEFAULT_REVIEW_SETTINGS,
   pomodoro: DEFAULT_POMODORO_SETTINGS
@@ -117,6 +119,7 @@ function validate(patch: Partial<AppSettings>): Partial<AppSettings> {
     out.appearance = patch.appearance === null ? null : normalizeAppearance(patch.appearance)
   }
   if (patch.pip !== undefined) out.pip = normalizePipSettings(patch.pip)
+  if (patch.subtitles !== undefined) out.subtitles = normalizeSubtitleLook(patch.subtitles)
   if (patch.review !== undefined) out.review = normalizeReviewSettings(patch.review)
   if (patch.pomodoro !== undefined) out.pomodoro = normalizePomodoroSettings(patch.pomodoro)
   if (patch.autoBackup !== undefined) {

@@ -1536,12 +1536,20 @@ test('ler junto: frases do texto do curso com o horário da legenda, clique para
 
     // Palavra nova: guarda no Vocabulário
     await panel.getByRole('button', { name: 'people', exact: true }).click()
+    await page.keyboard.press('Escape')
+    await expect(form).toBeHidden()
+    await panel.getByRole('button', { name: 'people', exact: true }).click()
     await form.getByRole('button', { name: 'Palavra nova' }).click()
     await expect(form).toBeHidden()
     await panel.getByRole('button', { name: 'Minerar palavras' }).click()
     const nav = page.getByRole('navigation', { name: 'Principal' })
     await nav.getByRole('link', { name: 'Vocabulário' }).click()
     await expect(page.getByText('1 palavra nova')).toBeVisible()
+    await expect(page.getByText('(people em português)')).toBeVisible()
+    // Abrir na aula leva direto a "Ler junto"
+    await page.getByRole('link', { name: 'Abrir na aula' }).click()
+    await expect(page.getByRole('tab', { name: 'Ler junto' })).toHaveAttribute('aria-selected', 'true')
+    await page.goBack()
     await page.getByRole('button', { name: 'Já aprendi' }).click()
     await expect(page.getByText('0 palavras novas')).toBeVisible()
     await page.goBack()
@@ -1552,6 +1560,15 @@ test('ler junto: frases do texto do curso com o horário da legenda, clique para
     await panel.getByRole('textbox', { name: 'Ditado' }).fill('there are people')
     await panel.getByRole('button', { name: 'Conferir' }).click()
     await expect(panel.getByRole('status')).toContainText('75%')
+    // Treinar só um pedaço da frase: clica na primeira e na última palavra
+    await panel.getByRole('button', { name: 'Escolher trecho' }).click()
+    const picker = panel.getByRole('group', { name: 'Palavras da frase' })
+    await picker.getByRole('button').nth(0).click()
+    await picker.getByRole('button').nth(1).click()
+    await expect(panel.getByText('Treinando 2 de 4 palavras')).toBeVisible()
+    await panel.getByRole('textbox', { name: 'Ditado' }).fill('THERE ARE')
+    await panel.getByRole('button', { name: 'Conferir' }).click()
+    await expect(panel.getByRole('status')).toContainText('100%')
 
     // Letra colada: substitui o texto transcrito e mantém os horários
     await panel.getByRole('button', { name: 'Ditado' }).click()

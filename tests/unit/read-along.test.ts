@@ -1,11 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { alignSentences, bareWord, checkDictation, parseJsonObject, sentenceAround, parseLrc, splitVerses, currentLine, segmentsToLines, splitSentences } from '../../src/shared/readAlong'
+import { alignSentences, bareWord, checkDictation, slicePhrase, parseJsonObject, sentenceAround, parseLrc, splitVerses, currentLine, segmentsToLines, splitSentences } from '../../src/shared/readAlong'
 
 const spoken = [
   { start: 0, end: 2, text: 'the day of the dead' },
   { start: 2, end: 8, text: 'I arrive in Guatemala on the day of the dead November 1st.' },
   { start: 8, end: 12, text: "I'm curious about this holliday." }
 ]
+
+describe('trecho para treinar', () => {
+  const line = { text: 'one two three four five', start: 10, end: 20 }
+
+  it('recorta as palavras e estima o horário dentro da frase', () => {
+    const part = slicePhrase(line, { from: 2, to: 3 })
+    expect(part.text).toBe('three four')
+    expect(part.start).toBeGreaterThan(12)
+    expect(part.end).toBeLessThan(19)
+    expect(part.end).toBeGreaterThan(part.start)
+    expect(slicePhrase(line, null)).toBe(line)
+    expect(slicePhrase(line, { from: 0, to: 4 })).toBe(line)
+  })
+})
 
 describe('ler junto', () => {
   it('divide o texto em frases, juntando linhas quebradas e sem cortar em abreviações', () => {

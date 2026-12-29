@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Check, Loader2, Mic, Play, Square, Volume2 } from 'lucide-react'
-import { checkDictation, type ReadAlongLine } from '@shared/readAlong'
+import { checkDictation, slicePhrase, type ReadAlongLine, type WordRange } from '@shared/readAlong'
 import { errorMessage } from '../../lib/api'
+import { formatClock } from '@shared/format'
 import { Button } from '../Button'
+import { PhrasePicker } from './PhrasePicker'
 
 export type TimedLine = ReadAlongLine & { start: number; end: number }
 type Phase = 'idle' | 'listening' | 'ready' | 'recording' | 'done'
@@ -24,7 +26,10 @@ export function ShadowingPanel({ lines, first, language, videoRef, renderLine }:
   const [recording, setRecording] = useState<{ url: string; blob: Blob } | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const at = Math.min(index, lines.length - 1)
-  const line = lines[at]
+  /** Só um pedaço da frase, quando a pessoa escolhe. */
+  const [part, setPart] = useState<WordRange | null>(null)
+  const full = lines[at]
+  const line = slicePhrase(full, part)
   /** Cancela o que a rodada atual deixou agendado (tempo, microfone). */
   const cancel = useRef<() => void>(() => {})
   /** Encerra a gravação em andamento, guardando o que foi falado. */
@@ -46,10 +51,10 @@ export function ShadowingPanel({ lines, first, language, videoRef, renderLine }:
   }, [recording])
 
   /** Toca a frase e deixa a gravação à espera do clique. */
-  const run = async (position: number) => {
+  const run = async (position: number, range: WordRange | null = position === at ? part : null) => {
     stop()
     const video = videoRef.current
-    const current = lines[position]
+    const current = lines[position] && slicePhrase(lines[position], range)
     if (!video || !current) return setPhase('idle')
     let canceled = false
     let poll: ReturnType<typeof setInterval> | undefined
@@ -58,6 +63,7 @@ export function ShadowingPanel({ lines, first, language, videoRef, renderLine }:
       clearInterval(poll)
     }
     setIndex(position)
+    setPart(range)
     setRecording(null)
     setProblem(null)
     resetCheck()
@@ -128,9 +134,23 @@ export function ShadowingPanel({ lines, first, language, videoRef, renderLine }:
   return (
     <div className="space-y-3 py-2">
       <div className="flex items-center gap-3 text-xs text-muted">
-        <span>
-          Frase {at + 1} de {lines.length}
-        </span>
+        <label className="flex items-center gap-1.5">
+          Frase
+          <select
+            value={at}
+            onChange={(e) => void run(Number(e.target.value), null)}
+            disabled={phase === 'recording'}
+            aria-label="Escolher frase"
+            className="max-w-64 rounded-md border border-border bg-surface px-2 py-1 text-text"
+          >
+            {lines.map((l, i) => (
+              <option key={i} value={i}>
+                {i + 1} · {formatClock(l.start)} · {l.text.slice(0, 40)}
+              </option>
+            ))}
+          </select>
+          de {lines.length}
+        </label>
         <span role="status" className="font-medium text-accent">
           {phase === 'listening' ? 'Ouça…' : phase === 'ready' ? 'Sua vez: clique em Gravar' : phase === 'recording' ? 'Gravando… fale e depois pare' : ''}
         </span>
@@ -139,6 +159,20 @@ export function ShadowingPanel({ lines, first, language, videoRef, renderLine }:
         </label>
       </div>
       <div className="rounded-lg bg-accent-soft px-3 py-2 text-lg leading-relaxed">{renderLine(line)}</div>
+      {phase !== 'recording' && (
+        <PhrasePicker
+          key={at}
+          text={full.text}
+          range={part}
+          onChange={(range) => {
+            stop()
+            setPart(range)
+            setRecording(null)
+            resetCheck()
+            setPhase('idle')
+          }}
+        />
+      )}
       <div className="flex flex-wrap gap-2">
         {phase === 'recording' ? (
           <Button type="button" onClick={() => finish.current()}>

@@ -12,6 +12,7 @@ import type { MindMapData } from './mindmap'
 import type { Compatibility, MediaJob, MediaJobKind, Transcript, WhisperModelId } from './media'
 import type { TitleRules } from './titleRules'
 import type { UpdateInfo } from './updates'
+import type { SubtitleLook } from './subtitles'
 import type { OnboardingView, SampleInfo } from './onboarding'
 import type { DriveBackupEntry, DriveBackupStatus, DriveFolderEntry, DriveRoot, DriveStatus, SyncStatus } from './drive'
 import type { BackupInfo, BackupListing, BackupPlace, FolderBackupStatus, ExportCatalog, ExportSelection, ImportRequest as PackageImportRequest, PackageImportResult, PackagePreview } from './backup'
@@ -81,6 +82,8 @@ export interface AppSettings {
   betaUpdates: boolean
   /** Aparência (tema, cor, densidade…); null até a pessoa mudar algo. A janela guarda uma cópia no localStorage. */
   appearance: Appearance | null
+  /** Aparência da legenda no vídeo. */
+  subtitles: SubtitleLook
   /** Janela flutuante do player (opacidade, botões, posição…). */
   pip: PipSettings
   /** Revisão pós-aula: oferecer ao concluir e quantas perguntas. */

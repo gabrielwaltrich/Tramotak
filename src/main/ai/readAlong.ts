@@ -1,4 +1,4 @@
-import { GLOSSARY_LIMIT, meaningPrompt, parseJsonObject, TRANSLATE_BATCH, TRANSLATE_CONTEXT, translationPrompt } from '@shared/readAlong'
+import { GLOSSARY_LIMIT, meaningPrompt, parseJsonObject, TRANSLATE_BATCH, TRANSLATE_CONTEXT, translationPrompt, translationVtt } from '@shared/readAlong'
 import type { Database } from '../db/database'
 import { getReadAlong } from '../db/readAlong'
 import { getInternal, setInternal } from '../db/settings'
@@ -13,7 +13,18 @@ const saved = (db: Database, lessonId: number) => new Map(Object.entries((getInt
 export async function savedTranslations(db: Database, lessonId: number): Promise<(string | null)[]> {
   const { lines } = await getReadAlong(db, lessonId)
   const cache = saved(db, lessonId)
-  return lines.map((l) => cache.get(l.text) ?? null)
+  const translations = lines.map((l) => cache.get(l.text) ?? null)
+  // Guardadas com o horário, para a janela flutuante montar a legenda sem reler os arquivos.
+  if (translations.some(Boolean)) setInternal(db, cuesKey(lessonId), lines.map((l, i) => ({ start: l.start, end: l.end, text: l.text, translation: translations[i] })))
+  return translations
+}
+
+const cuesKey = (lessonId: number) => `translationCues.${lessonId}`
+
+/** A tradução já vista na aula em WebVTT; `null` se não houver. */
+export function translationTrack(db: Database, lessonId: number, dual: boolean): string | null {
+  const cues = (getInternal(db, cuesKey(lessonId)) ?? []) as { start: number | null; end: number | null; text: string; translation: string | null }[]
+  return translationVtt(cues, cues.map((c) => c.translation), dual)
 }
 
 /** Termos técnicos já traduzidos na aula, para os lotes seguintes usarem os mesmos. */

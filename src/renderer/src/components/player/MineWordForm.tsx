@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BookmarkPlus, X } from 'lucide-react'
 import { errorMessage, queryKeys } from '../../lib/api'
@@ -11,6 +11,8 @@ export interface MinedWord {
   sentence: string
   translation: string | null
   timestampSec: number | null
+  page?: number
+  assetPath?: string | null
 }
 
 /** Palavra clicada: a tradução pela IA aparece ao lado, e a pessoa anota o que entendeu; vira vocabulário ou flashcard. */
@@ -25,6 +27,17 @@ export function MineWordForm({ mined, lessonId, onClose }: { mined: MinedWord; l
     staleTime: Infinity,
     retry: false
   })
+  // Esc fecha sem salvar, mesmo com o foco fora do campo.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      onClose()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [onClose])
   const own = meaning.trim()
   const ai = translation.data ?? ''
 
@@ -49,7 +62,20 @@ export function MineWordForm({ mined, lessonId, onClose }: { mined: MinedWord; l
   })
 
   const keep = useMutation({
-    mutationFn: () => window.api.words.save({ word: mined.word, sentence: mined.sentence, meaning: own || ai, lessonId, timestampSec: mined.timestampSec }),
+    mutationFn: async () => {
+      // Guardada antes de a tradução chegar: espera o mesmo pedido, sem fazer outro.
+      const arrived = ai || (translation.isFetching ? await queryClient.ensureQueryData<string>({ queryKey: ['word-translation', mined.word, mined.sentence], queryFn: () => window.api.lessons.wordMeaning(mined.word, mined.sentence) }).catch(() => '') : '')
+      await window.api.words.save({
+        word: mined.word,
+        sentence: mined.sentence,
+        meaning: own,
+        translation: arrived,
+        lessonId,
+        timestampSec: mined.timestampSec,
+        page: mined.page ?? null,
+        assetPath: mined.assetPath ?? null
+      })
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['words'] })
       toast(`“${mined.word}” guardada no Vocabulário`, 'success')

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Captions,
+  ChevronDown,
   Droplet,
   Maximize2,
   Pause,
@@ -40,6 +41,7 @@ const HIDE_CONTROLS_MS = 2500
 const DRAG_THRESHOLD = 4
 const STATE_EVERY_SEC = 1
 
+const isAi = (lang: string | null) => Boolean(lang?.startsWith('ai'))
 const emit = (event: Parameters<typeof window.pip.emit>[0]) => window.pip.emit(event)
 const sendProgress = (update: ProgressUpdate) => emit({ type: 'progress', update })
 
@@ -76,7 +78,7 @@ export function PipApp() {
   const [duration, setDuration] = useState(0)
   const [hover, setHover] = useState(false)
   const [idle, setIdle] = useState(false)
-  const [menu, setMenu] = useState<'opacity' | 'speed' | null>(null)
+  const [menu, setMenu] = useState<'opacity' | 'speed' | 'subtitles' | null>(null)
   const [countdown, setCountdown] = useState<number | null>(null)
   const [error, setError] = useState(false)
   const idleTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -363,7 +365,7 @@ export function PipApp() {
         onError={() => setError(true)}
       >
         {tracks.map((t, i) => (
-          <track key={`${load!.seq}:${i}`} kind="subtitles" src={t.url} srcLang={t.lang ?? undefined} label={subtitleLabel(t.lang, t.name)} />
+          <track key={`${load!.seq}:${i}`} kind="subtitles" src={t.url} srcLang={(isAi(t.lang) ? 'pt-BR' : t.lang) ?? undefined} label={isAi(t.lang) ? t.name : subtitleLabel(t.lang, t.name)} />
         ))}
       </video>
 
@@ -424,6 +426,32 @@ export function PipApp() {
           <IconButton label={track >= 0 ? 'Desligar legenda (C)' : 'Ligar legenda (C)'} onClick={toggleSubtitles} active={track >= 0}>
             <Captions size={17} />
           </IconButton>
+        )}
+        {buttons?.subtitles !== false && tracks.length > 1 && (
+          <div className="relative">
+            <IconButton label="Escolher legenda" onClick={() => setMenu((m) => (m === 'subtitles' ? null : 'subtitles'))} aria-expanded={menu === 'subtitles'}>
+              <ChevronDown size={14} />
+            </IconButton>
+            {menu === 'subtitles' && (
+              <div role="menu" className="absolute top-full left-0 z-20 mt-1 max-h-[55vh] w-52 overflow-y-auto rounded-lg border border-white/10 bg-black/90 p-1 text-xs text-white">
+                {[{ lang: 'off', label: 'Desligadas' }, ...tracks.map((t) => ({ lang: t.lang ?? '', label: isAi(t.lang) ? t.name : subtitleLabel(t.lang, t.name) }))].map((o, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={track === i - 1}
+                    onClick={() => {
+                      updatePlayback({ subtitle: o.lang })
+                      setMenu(null)
+                    }}
+                    className={`block w-full rounded px-2 py-1.5 text-left hover:bg-white/10 ${track === i - 1 ? 'text-accent' : ''}`}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         )}
         {buttons?.opacity !== false && (
           <div className="relative">

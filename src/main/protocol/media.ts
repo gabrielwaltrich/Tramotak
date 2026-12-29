@@ -1,4 +1,5 @@
 import { createReadStream } from 'node:fs'
+import { translationTrack } from '../ai/readAlong'
 import { readFile, stat } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -72,6 +73,11 @@ export function handleMediaProtocol(db: Database, convertedDir: string): void {
         const transcript = getTranscript(db, target.id)
         if (!transcript) return text(404, 'Sem transcrição')
         return new Response(segmentsToVtt(transcript.segments), { headers: { 'Content-Type': 'text/vtt; charset=utf-8', ...CORS } })
+      }
+      if (target.type === 'translation' || target.type === 'translation-dual') {
+        const body = translationTrack(db, target.id, target.type === 'translation-dual')
+        if (!body) return text(404, 'Sem tradução')
+        return new Response(body, { headers: { 'Content-Type': 'text/vtt; charset=utf-8', ...CORS } })
       }
       if (target.type === 'cover') {
         const cover = getCourseCover(db, target.id)

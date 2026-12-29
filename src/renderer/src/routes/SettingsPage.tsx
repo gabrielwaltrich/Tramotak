@@ -13,6 +13,7 @@ import { BackupSettings } from '../components/backup/BackupSettings'
 import { DriveSettings } from '../components/drive/DriveSettings'
 import { PackageSettings } from '../components/backup/PackageSettings'
 import { AppearanceSettings } from '../components/AppearanceSettings'
+import { SubtitleSettings } from '../components/SubtitleSettings'
 import { UpdateSettings } from '../components/UpdateSettings'
 import { PipSettings } from '../components/player/PipSettings'
 import { ReviewSettings } from '../components/review/ReviewSettings'
@@ -169,6 +170,7 @@ export function SettingsPage() {
 
       <Section title="Aparência" description="Escolha um estilo pronto ou ajuste tema, cor, tamanho, cantos e fonte. A mudança vale na hora e fica salva neste computador.">
         <AppearanceSettings />
+        <SubtitleSettings />
       </Section>
 
       <Section title="Meta diária" description="Quantos minutos você quer estudar por dia. Aparece na tela Início.">

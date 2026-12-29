@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises'
 import { AI_PROVIDERS, mergeSources, type AiModelInfo, type AiProvider, type AiWebSource } from '@shared/ai'
 
 export const ANTHROPIC_URL = 'https://api.anthropic.com/v1'
@@ -30,6 +31,8 @@ export interface ChatRequest {
   web?: boolean
   /** Guarda as instruções em cache entre perguntas (Claude; nos outros é automático). */
   cacheSystem?: boolean
+  /** Resposta curta e imediata (tradução de uma palavra): sem o "raciocínio" do modelo, que é o que demora. */
+  quick?: boolean
 }
 
 export interface ChatResult {
@@ -56,6 +59,8 @@ function friendlyError(provider: AiProvider, status: number, body: string): stri
   return `${name} respondeu ${status}: ${detail}`
 }
 
+const RETRY_DELAYS_MS = [1000, 3000]
+
 function trimUrl(url: string): string {
   return url.trim().replace(/\/+$/, '')
 }
@@ -74,6 +79,12 @@ async function send(
   let response: Response
   try {
     response = await fetchImpl(url, { ...init, signal: combined })
+    // Provedor sobrecarregado costuma passar em segundos (acontece também nos planos pagos): tenta mais duas vezes.
+    for (const delay of RETRY_DELAYS_MS) {
+      if (response.status !== 503 && response.status !== 529) break
+      await sleep(delay, undefined, { signal: combined })
+      response = await fetchImpl(url, { ...init, signal: combined })
+    }
   } catch (error) {
     if (signal?.aborted) throw new Error('Cancelado', { cause: error })
     if (timeout.aborted) throw new Error('A IA demorou demais para responder', { cause: error })
@@ -103,6 +114,13 @@ async function request(config: AiClientConfig, url: string, init: RequestInit, s
 function requireKey(config: AiClientConfig): string {
   if (!config.apiKey) throw new Error(`Cadastre a chave de API de ${AI_PROVIDERS[config.provider].label} nas Configurações.`)
   return config.apiKey
+}
+
+/** O Gemini pensa antes de responder por padrão; para uma palavra isso só acrescenta segundos. */
+export function geminiQuick(model: string): { thinkingConfig?: { thinkingBudget: number } | { thinkingLevel: string } } {
+  if (/^gemini-2\.5-flash/.test(model)) return { thinkingConfig: { thinkingBudget: 0 } }
+  if (/^gemini-3.*flash/.test(model)) return { thinkingConfig: { thinkingLevel: 'low' } }
+  return {}
 }
 
 /** Monta o pedido de cada provedor (com ou sem streaming). */
@@ -137,7 +155,7 @@ function buildRequest(config: AiClientConfig, req: ChatRequest, stream: boolean)
             systemInstruction: { parts: [{ text: req.system }] },
             contents: req.messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
             // O modo JSON não combina com a pesquisa no Google; a leitura tolerante cuida da resposta.
-            generationConfig: { maxOutputTokens: req.maxTokens, temperature: 0.4, ...(req.json && !web ? { responseMimeType: 'application/json' } : {}) },
+            generationConfig: { maxOutputTokens: req.maxTokens, temperature: 0.4, ...(req.json && !web ? { responseMimeType: 'application/json' } : {}), ...(req.quick ? geminiQuick(model) : {}) },
             ...(web ? { tools: [{ google_search: {} }] } : {})
           })
         }

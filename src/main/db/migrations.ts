@@ -522,5 +522,10 @@ export const MIGRATIONS: string[] = [
   UPDATE lessons SET kind = 'video'
    WHERE kind = 'document' AND (rel_path LIKE '%.mp3' OR rel_path LIKE '%.m4a' OR rel_path LIKE '%.wav' OR rel_path LIKE '%.ogg'
       OR rel_path LIKE '%.opus' OR rel_path LIKE '%.flac' OR rel_path LIKE '%.aac');
+  `,
+  /* 23 — vocabulário: a tradução fica separada do que a pessoa entendeu, e palavra de PDF guarda a página. */ `
+  ALTER TABLE words ADD COLUMN translation TEXT NOT NULL DEFAULT '';
+  ALTER TABLE words ADD COLUMN page INTEGER;
+  ALTER TABLE words ADD COLUMN asset_path TEXT;
   `
 ]

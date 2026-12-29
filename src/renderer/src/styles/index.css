@@ -224,3 +224,38 @@ body.pip {
 .tk-pdf .textLayer.selecting .endOfContent { top: 0; }
 /* Trechos que contêm a busca. */
 .tk-pdf .textLayer span.tk-hit { background: rgb(250 204 21 / 0.45); border-radius: 2px; }
+
+/* Legenda do vídeo (e a prévia nas Configurações): estilo e tamanho escolhidos pela pessoa. */
+video[data-cue]::cue {
+  font-family: inherit;
+  font-size: 4.2cqh;
+}
+video[data-cue-size='sm']::cue {
+  font-size: 3.4cqh;
+}
+video[data-cue-size='lg']::cue {
+  font-size: 5.6cqh;
+}
+video[data-cue='soft']::cue {
+  color: #fff;
+  background-color: rgb(0 0 0 / 45%);
+  text-shadow: 0 1px 2px #000;
+}
+video[data-cue='outline']::cue {
+  color: #fff;
+  background-color: transparent;
+  text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 4px #000;
+}
+video[data-cue='yellow']::cue {
+  color: #ffe34d;
+  background-color: transparent;
+  text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 4px #000;
+}
+video[data-cue='box']::cue {
+  color: #fff;
+  background-color: rgb(0 0 0 / 85%);
+}
+/* Com os controles na tela, a legenda sobe para não ficar atrás deles. */
+video[data-controls]::-webkit-media-text-track-container {
+  transform: translateY(-4.5rem);
+}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ear, EyeOff, Languages, Loader2, Mic, MicVocal, PencilLine, Pickaxe, Play, RefreshCw, Repeat } from 'lucide-react'
 import { formatClock } from '@shared/format'
-import { bareWord, checkDictation, currentLine, type ReadAlongLine } from '@shared/readAlong'
+import { bareWord, checkDictation, currentLine, slicePhrase, type ReadAlongLine, type WordRange } from '@shared/readAlong'
 import { wordKey } from '@shared/words'
 import { SPOKEN_LANGUAGES } from '@shared/languages'
 import { errorMessage } from '../../lib/api'
@@ -13,6 +13,7 @@ import { TextArea, TextInput } from '../Field'
 import { useToast } from '../Toast'
 import { MineWordForm, type MinedWord } from './MineWordForm'
 import { ShadowingPanel, type TimedLine } from './ShadowingPanel'
+import { PhrasePicker } from './PhrasePicker'
 import { useTranslation } from './useTranslation'
 import { RedoTranslation } from './RedoTranslation'
 import { AI_PROVIDERS } from '@shared/ai'
@@ -109,7 +110,9 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
 
   const lines: ReadAlongLine[] = data.data?.lines ?? []
   const timed = lines.filter((l): l is TimedLine => l.start !== null && l.end !== null)
-  const target = timed[Math.min(practice, timed.length - 1)]
+  const sentence = timed[Math.min(practice, timed.length - 1)]
+  const [part, setPart] = useState<WordRange | null>(null)
+  const target = sentence && slicePhrase(sentence, part)
 
   // Acompanha o áudio; no fim da frase (ou do trecho) volta, se a repetição estiver ligada.
   useEffect(() => {
@@ -170,6 +173,7 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
     const line = timed[index]
     if (!line) return
     setPractice(index)
+    setPart(null)
     setTyped('')
     setResult(null)
     play(line.start!, line.end)
@@ -256,6 +260,7 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
             setRange(null)
             setRepeat(false)
             setDictation((v) => !v)
+            setPart(null)
             setPractice(Math.max(0, timed.indexOf(lines[active] as TimedLine)))
             setTyped('')
             setResult(null)
@@ -382,7 +387,7 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
             language={language}
             videoRef={videoRef}
             renderLine={(line) => {
-              const translation = translated ? translations.data?.[lines.indexOf(line)] : null
+              const translation = translated ? translations.data?.[lines.findIndex((l) => l.start === line.start || (l.start !== null && l.end !== null && line.start >= l.start && line.end <= l.end))] : null
               return (
                 <>
                   <span className={hidden ? 'blur-sm hover:blur-none' : ''}>
@@ -401,9 +406,35 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
         </>
       ) : dictation && target ? (
         <div className="space-y-3 py-2">
-          <p className="text-xs text-muted">
-            Frase {Math.min(practice, timed.length - 1) + 1} de {timed.length}
-          </p>
+          <label className="flex items-center gap-1.5 text-xs text-muted">
+            Frase
+            {/* Só número e horário: o texto entregaria o ditado. */}
+            <select
+              value={Math.min(practice, timed.length - 1)}
+              onChange={(e) => goPractice(Number(e.target.value))}
+              aria-label="Escolher frase"
+              className="rounded-md border border-border bg-surface px-2 py-1 text-text"
+            >
+              {timed.map((l, i) => (
+                <option key={i} value={i}>
+                  {i + 1} · {formatClock(l.start)}
+                </option>
+              ))}
+            </select>
+            de {timed.length}
+          </label>
+          <PhrasePicker
+            key={practice}
+            text={sentence.text}
+            range={part}
+            onChange={(range) => {
+              setPart(range)
+              setTyped('')
+              setResult(null)
+              const next = slicePhrase(sentence, range)
+              play(next.start, next.end)
+            }}
+          />
           <form
             className="flex flex-wrap gap-2"
             onSubmit={(e) => {
@@ -423,7 +454,7 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
             <p className="text-sm select-text" role="status">
               <span className="mr-2 font-medium">{result.percent}%</span>
               <span className="mr-2 text-xs text-muted">
-                {result.words.filter((w) => w.ok).length} de {result.words.length} palavras (maiúsculas não contam)
+                {result.words.filter((w) => w.ok).length} de {result.words.length} palavras
               </span>
               {result.words.map((w, i) => (
                 <span key={i} className={w.ok ? 'text-green-400' : 'text-red-400 underline'}>

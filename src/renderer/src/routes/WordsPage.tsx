@@ -15,6 +15,10 @@ import { useToast } from '../components/Toast'
 const iconButton = 'grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text'
 
 /** As palavras novas guardadas durante o estudo. */
+/** Volta ao ponto da palavra: no áudio, o início exato da frase, já em "Ler junto"; no PDF, a página. */
+const wordLink = (lessonId: number, w: SavedWord) =>
+  w.page === null && w.timestampSec !== null ? `/lesson/${lessonId}?t=${w.timestampSec}&aba=ler` : noteLink(lessonId, null, w.page, w.assetPath).slice(1)
+
 export function WordsPage() {
   const queryClient = useQueryClient()
   const toast = useToast()
@@ -38,14 +42,14 @@ export function WordsPage() {
       lessonId: w.lessonId,
       timestampSec: w.timestampSec,
       front: [w.word, w.sentence].filter(Boolean).join('\n\n'),
-      back: w.meaning
+      back: [w.translation, w.meaning].filter(Boolean).join('\n\n')
     })
     await queryClient.invalidateQueries({ queryKey: queryKeys.decks })
     toast('Flashcard criado', 'success')
   }
 
   const all = words.data ?? []
-  const list = all.filter((w) => w.learned === (show === 'learned') && matches(filter, `${w.word} ${w.meaning} ${w.sentence}`))
+  const list = all.filter((w) => w.learned === (show === 'learned') && matches(filter, `${w.word} ${w.translation} ${w.meaning} ${w.sentence}`))
 
   return (
     <div className="h-full overflow-y-auto p-6">
@@ -76,11 +80,14 @@ export function WordsPage() {
             {list.map((w) => (
               <li key={w.id} className="flex items-start gap-3 rounded-xl border border-border bg-surface p-3">
                 <div className="min-w-0 flex-1 select-text">
-                  <p className="font-semibold">{w.word}</p>
+                  <p className="font-semibold">
+                    {w.word}
+                    {w.translation && <span className="ml-1.5 font-normal text-muted">({w.translation})</span>}
+                  </p>
                   <input
                     key={w.meaning}
                     defaultValue={w.meaning}
-                    placeholder="Significado"
+                    placeholder="O que você entendeu"
                     aria-label={`Significado de ${w.word}`}
                     onBlur={(e) => e.target.value !== w.meaning && change.mutate(() => window.api.words.update(w.id, { meaning: e.target.value }))}
                     className="w-full rounded border border-transparent bg-transparent text-sm hover:border-border focus:border-border"
@@ -93,7 +100,7 @@ export function WordsPage() {
                   )}
                 </div>
                 {w.lessonId !== null && (
-                  <Link to={noteLink(w.lessonId, w.timestampSec, null, null).slice(1)} title="Abrir na aula" aria-label="Abrir na aula" className={iconButton}>
+                  <Link to={wordLink(w.lessonId, w)} title="Abrir na aula" aria-label="Abrir na aula" className={iconButton}>
                     <PlayCircle size={16} />
                   </Link>
                 )}

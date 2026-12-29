@@ -18,7 +18,8 @@ import { getLessonView } from '../../src/main/db/lessons'
 import { saveTranscript } from '../../src/main/db/media'
 import { getInternal, getSettings, updateSettings } from '../../src/main/db/settings'
 import { scanCourse } from '../../src/main/scanner/scan'
-import { PipHost, pipMediaFor } from '../../src/main/pip/host'
+import { PipHost, pipMediaFor, toPipLesson } from '../../src/main/pip/host'
+import { setInternal } from '../../src/main/db/settings'
 import { choosePipMode } from '../../src/main/pip/mode'
 import type { PipTransport, TransportHandlers, TransportOptions } from '../../src/main/pip/transport'
 import { mediaUrl } from '@shared/media'
@@ -340,4 +341,15 @@ describe('PipHost', () => {
     expect((files[`transcript/${lesson.id}`] as { body: string }).body).toContain('Olá')
     expect((files[`lesson/${lesson.id}`] as { path: string }).path).toBe(join(root, '1. Mod', '2. Segunda.mp4'))
   })
+
+  it('a tradução já vista vai como legenda (só português e com o original)', () => {
+    const lessonId = id('Segunda')
+    setInternal(db, `translationCues.${lessonId}`, [{ start: 1, end: 2, text: 'Hello', translation: 'Olá' }])
+    const lesson = getLessonView(db, lessonId)
+    expect(toPipLesson(db, lesson).tracks.map((t) => t.lang).slice(-2)).toEqual(['ai', 'ai-dual'])
+    const files = pipMediaFor(db, join(root, '.converted'), lesson)
+    expect((files[`translation/${lessonId}`] as { body: string }).body).toContain('Olá')
+    expect((files[`translation-dual/${lessonId}`] as { body: string }).body).toContain('Hello')
+  })
 })
+

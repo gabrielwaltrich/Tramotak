@@ -98,11 +98,13 @@ function PopMenu<T extends string | number>({ label, icon, value, options, onCha
   )
 }
 
-export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext, onPipFollow }: {
+export function VideoPlayer({ compact = false, lesson, videoRef, startAt = null, onEnded, onNext, onPipFollow }: {
   lesson: LessonView
   videoRef: RefObject<HTMLVideoElement | null>
   /** Segundo inicial pedido explicitamente (tem prioridade sobre a posição salva). */
   startAt?: number | null
+  /** Áudio com um PDF para acompanhar: o player encolhe para sobrar espaço para a leitura. */
+  compact?: boolean
   onEnded: () => void
   onNext?: () => void
   /** A janela flutuante passou para outra aula (próxima/anterior): o app acompanha. */
@@ -175,8 +177,8 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
   const settings = useQuery({ queryKey: queryKeys.settings, queryFn: () => window.api.settings.get() })
   const autoOpenRef = useRef(false)
   const playbackRef = useRef<PipPlayback>({ rate, volume, muted, subtitle: 'off' })
-  // A janela flutuante não recebe a tradução da IA: lá fica sem legenda.
-  const subtitle = track < 0 || track === aiTrack ? 'off' : (subtitles[track]?.lang ?? '')
+  // A janela flutuante abre com a mesma legenda daqui, inclusive a tradução.
+  const subtitle = track < 0 ? 'off' : track === aiTrack ? (dual ? AI_DUAL_SUBTITLE : AI_SUBTITLE) : (subtitles[track]?.lang ?? '')
   useEffect(() => {
     pipHereRef.current = pipHere
     autoOpenRef.current = settings.data?.pip.autoOpen ?? false
@@ -286,7 +288,9 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
       playerPrefs.setMuted(p.muted)
       // Voltando da janela flutuante sem legenda, a tradução escolhida aqui continua.
       if (p.subtitle === 'off' && playerPrefs.subtitle().startsWith(AI_SUBTITLE)) return
-      setTrack(preferredTrack(subtitles, p.subtitle))
+      const ai = p.subtitle.startsWith(AI_SUBTITLE)
+      setTrack(ai ? aiTrack : preferredTrack(subtitles, p.subtitle))
+      setDual(p.subtitle === AI_DUAL_SUBTITLE)
       playerPrefs.setSubtitle(p.subtitle)
     },
     // `subtitles` é recriado a cada render, mas só muda com a aula (e o player é recriado a cada aula).
@@ -473,7 +477,7 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
       ref={containerRef}
       onMouseMove={showControls}
       onMouseLeave={() => !videoRef.current?.paused && setControlsVisible(false)}
-      className={`group relative ${audioOnly ? 'h-28' : 'aspect-video'} w-full overflow-hidden [container-type:size] bg-black ${fullscreen ? '' : 'rounded-xl'} ${
+      className={`group relative ${audioOnly && compact ? 'h-28' : 'aspect-video'} w-full overflow-hidden [container-type:size] bg-black ${fullscreen ? '' : 'rounded-xl'} ${
         controlsVisible || !playing ? '' : 'cursor-none'
       }`}
     >
@@ -483,6 +487,9 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
         src={lesson.url}
         crossOrigin="anonymous"
         preload="metadata"
+        data-cue={settings.data?.subtitles.style ?? 'soft'}
+        data-cue-size={settings.data?.subtitles.size ?? 'md'}
+        data-controls={!(audioOnly && compact) && (controlsVisible || !playing || audioOnly) ? '' : undefined}
         className="h-full w-full"
         onClick={togglePlay}
         onDoubleClick={toggleFullscreen}
@@ -519,7 +526,7 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
 
       {audioOnly && !error && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center" aria-hidden="true">
-          <Music size={28} className="mb-16 text-white/30" />
+          <Music size={compact ? 28 : 72} className="mb-16 text-white/30" />
         </div>
       )}
 

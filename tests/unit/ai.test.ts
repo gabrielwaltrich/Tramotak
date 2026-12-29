@@ -608,3 +608,18 @@ describe('perguntas sobre o assunto, não sobre o vídeo', () => {
     expect(buildChatSystem('x', { web: false, hasNotes: false })).toMatch(/quiz para revisar, faça perguntas sobre o assunto/)
   })
 })
+
+describe('provedor sobrecarregado', () => {
+  it('tenta de novo sozinho antes de reclamar', async () => {
+    const statuses = [503, 200]
+    let calls = 0
+    const impl = (async () => {
+      const status = statuses[calls++]
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'pronto' }] } }] }), { status })
+    }) as typeof fetch
+    const answer = await chat(cfg({ provider: 'gemini' }), CHAT, undefined, impl)
+    expect(answer.text).toBe('pronto')
+    expect(calls).toBe(2)
+  })
+})
+

@@ -22,4 +22,13 @@ describe('vocabulário', () => {
     expect(() => saveWord(db, { word: '  ', sentence: '' })).toThrow()
     db.close()
   })
+
+  it('separa a tradução do que a pessoa entendeu e guarda a página da palavra de um PDF', () => {
+    const db = openDatabase(':memory:')
+    saveWord(db, { word: 'worked', sentence: 'She worked here.', translation: 'trabalhou', meaning: 'passado de work', page: 3, assetPath: 'apostila.pdf' })
+    saveWord(db, { word: 'worked', sentence: '' })
+    expect(listWords(db)[0]).toMatchObject({ translation: 'trabalhou', meaning: 'passado de work', page: 3, assetPath: 'apostila.pdf' })
+    db.close()
+  })
 })
+

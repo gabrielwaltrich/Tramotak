@@ -1,5 +1,6 @@
 import type { LessonView } from '@shared/course'
-import { segmentsToVtt } from '@shared/media'
+import { translationTrack } from '../ai/readAlong'
+import { segmentsToVtt, mediaUrl } from '@shared/media'
 import { accentVars, DEFAULT_APPEARANCE } from '@shared/appearance'
 import {
   CLOSED_PIP,
@@ -50,7 +51,13 @@ export function toPipLesson(db: Database, lesson: LessonView): PipLesson {
     positionSec: lesson.progress.positionSec,
     tracks: [
       ...lesson.assets.filter((a) => a.kind === 'subtitle').map((a) => ({ url: a.url, name: a.name, lang: a.lang })),
-      ...(lesson.transcriptUrl ? [{ url: lesson.transcriptUrl, name: 'Transcrição automática', lang: null }] : [])
+      ...(lesson.transcriptUrl ? [{ url: lesson.transcriptUrl, name: 'Transcrição automática', lang: null }] : []),
+      ...(translationTrack(db, lesson.id, false)
+        ? [
+            { url: mediaUrl.translation(lesson.id), name: 'Português (IA)', lang: 'ai' },
+            { url: mediaUrl.translation(lesson.id, true), name: 'Original + português (IA)', lang: 'ai-dual' }
+          ]
+        : [])
     ],
     prev: videoNeighbor(db, lesson.prev),
     next: videoNeighbor(db, lesson.next)
@@ -69,6 +76,10 @@ export function pipMediaFor(db: Database, convertedDir: string, lesson: LessonVi
   if (lesson.transcriptUrl) {
     const transcript = getTranscript(db, lesson.id)
     if (transcript) add(lesson.transcriptUrl, { body: segmentsToVtt(transcript.segments), type: 'text/vtt; charset=utf-8' })
+  }
+  for (const dual of [false, true]) {
+    const body = translationTrack(db, lesson.id, dual)
+    if (body) add(mediaUrl.translation(lesson.id, dual), { body, type: 'text/vtt; charset=utf-8' })
   }
   return files
 }
