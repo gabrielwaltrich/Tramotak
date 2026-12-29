@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ear, EyeOff, Languages, Loader2, Mic, MicVocal, PencilLine, Pickaxe, Play, RefreshCw, Repeat } from 'lucide-react'
+import { Ear, EyeOff, Languages, Loader2, Mic, MicVocal, PencilLine, Pickaxe, Play, RefreshCw, Repeat, Search } from 'lucide-react'
 import { formatClock } from '@shared/format'
 import { bareWord, checkDictation, currentLine, slicePhrase, type ReadAlongLine, type WordRange } from '@shared/readAlong'
 import { wordKey } from '@shared/words'
@@ -14,6 +14,7 @@ import { useToast } from '../Toast'
 import { MineWordForm, type MinedWord } from './MineWordForm'
 import { ShadowingPanel, type TimedLine } from './ShadowingPanel'
 import { PhrasePicker } from './PhrasePicker'
+import { LyricsSearch } from './LyricsSearch'
 import { useTranslation } from './useTranslation'
 import { RedoTranslation } from './RedoTranslation'
 import { AI_PROVIDERS } from '@shared/ai'
@@ -36,6 +37,9 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
   // Idioma do que se ouve nesta aba (transcrição e conferência da fala); o das Configurações vale para o resto.
   const [language, setLanguage] = useState(() => localStorage.getItem('readAlong.language') ?? 'en')
   const [shadowing, setShadowing] = useState(false)
+  const [searching, setSearching] = useState(false)
+  /** Modo letra: a frase atual grande e no centro, como nos aplicativos de música. */
+  const [big, setBig] = useState(() => localStorage.getItem('readAlong.big') === '1')
   const languagePicker = (
     <label className="inline-flex items-center gap-2 text-xs text-muted">
       Idioma do áudio
@@ -182,12 +186,32 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
   if (data.isPending) return <Loader2 className="mx-auto my-6 animate-spin text-muted" />
   if (data.isError) return <p className="py-3 text-sm text-red-400">{errorMessage(data.error)}</p>
 
-  const { timing, options, selected, mismatch, pasted } = data.data
+  const { timing, options, selected, mismatch, pasted, online } = data.data
+  const searchToggle = (
+    <button type="button" aria-expanded={searching} onClick={() => setSearching((v) => !v)} className={toggle(searching)}>
+      <Search size={13} /> Buscar letra
+    </button>
+  )
+  const searchBox = searching && (
+    <LyricsSearch
+      lessonId={lessonId}
+      title={title}
+      onUsed={(result) => {
+        setSearching(false)
+        setRange(null)
+        setPractice(0)
+        toast(result.synced ? 'Letra sincronizada aplicada' : 'Letra aplicada; os horários vêm da transcrição', 'success')
+        void queryClient.invalidateQueries({ queryKey }).then(() => queryClient.invalidateQueries({ queryKey: ['read-along-translations', lessonId] }))
+      }}
+    />
+  )
   if (!timing) {
     return (
       <div className="space-y-2 py-4 text-center text-sm">
         <p className="text-muted">Para ler junto, a aula precisa de uma legenda ou transcrição: é dela que vêm os horários de cada frase.</p>
         <div>{languagePicker}</div>
+        <div>{searchToggle}</div>
+        <div className="text-left">{searchBox}</div>
         <Button
           onClick={() => transcribe.mutate(undefined, { onSuccess: () => toast('Transcrição na fila', 'success') })}
           disabled={transcribe.isPending || job !== undefined}
@@ -201,6 +225,17 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          aria-pressed={big}
+          onClick={() => {
+            localStorage.setItem('readAlong.big', big ? '0' : '1')
+            setBig(!big)
+          }}
+          className={toggle(big)}
+        >
+          <MicVocal size={13} /> Modo letra
+        </button>
         <button type="button" aria-pressed={repeat} onClick={() => setRepeat((v) => !v)} className={toggle(repeat)}>
           <Repeat size={13} /> Repetir frase
         </button>
@@ -281,8 +316,9 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
             onChange={(e) => choose.mutate(e.target.value || null)}
             className="max-w-64 min-w-0 rounded-md border border-border bg-surface px-2 py-1.5 text-text"
           >
-            <option value="">{timing === 'lyrics' ? 'Letra sincronizada (.lrc)' : timing === 'transcript' ? 'Transcrição da fala' : 'Legenda'}</option>
+            <option value="">{timing === 'lyrics' && selected === null ? 'Letra sincronizada (.lrc)' : timing === 'transcript' ? 'Transcrição da fala' : 'Legenda'}</option>
             {pasted && <option value=":pasted">Texto colado</option>}
+            {online && <option value=":online">Letra da internet</option>}
             {options.map((o) => (
               <option key={o.relPath} value={o.relPath}>
                 {o.relPath}
@@ -290,6 +326,7 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
             ))}
           </select>
         </label>
+        {searchToggle}
         <button type="button" aria-expanded={pasting !== null} onClick={() => setPasting((v) => (v === null ? (pasted ?? '') : null))} className={toggle(pasting !== null)}>
           Colar letra
         </button>
@@ -378,6 +415,7 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
         </div>
       )}
 
+      {searchBox}
       {shadowing && timed.length > 0 ? (
         <>
           <div className="mb-1">{languagePicker}</div>
@@ -475,12 +513,12 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
       ) : (
         <>
           {mined && <MineWordForm key={`${mined.word}:${mined.sentence}`} mined={mined} lessonId={lessonId} onClose={() => setMined(null)} />}
-          <ol ref={listRef} className="relative max-h-[50vh] space-y-0.5 overflow-y-auto pr-1">
+          <ol ref={listRef} className={`relative overflow-y-auto pr-1 ${big ? 'h-[60vh] space-y-3 py-[22vh] text-center text-xl' : 'max-h-[50vh] space-y-0.5'}`}>
             {lines.map((line, i) => {
               const inRange = range !== null && i >= range.from && i <= range.to
               const translation = translations.data?.[i] ?? null
               const row = `group w-full rounded-md px-3 py-2 text-left leading-relaxed ${
-                i === active ? 'bg-accent-soft text-text' : inRange ? 'bg-surface-2' : 'text-muted'
+                i === active ? (big ? 'text-3xl font-semibold text-text' : 'bg-accent-soft text-text') : inRange ? 'bg-surface-2' : big ? 'text-muted/60' : 'text-muted'
               }`
               const blur = hidden ? 'blur-sm group-hover:blur-none group-focus-within:blur-none group-focus-visible:blur-none' : ''
               // Só português: a tradução ocupa o lugar do original (que fica enquanto ela não chega).

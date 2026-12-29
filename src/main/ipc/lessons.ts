@@ -15,7 +15,8 @@ import {
 } from '../db/lessons'
 import { localAssetPath, localLessonPath } from '../drive/files'
 import { getAudioPdf, setAudioPdf } from '../db/audioPdf'
-import { getReadAlong, setPastedText, setPastedTranslation, setReadAlongText } from '../db/readAlong'
+import { searchLyrics } from '../lyrics/lrclib'
+import { getReadAlong, setOnlineLyrics, setPastedText, setPastedTranslation, setReadAlongText } from '../db/readAlong'
 
 /** Aulas de texto maiores que isso não são carregadas inline. */
 const MAX_TEXT_BYTES = 2 * 1024 * 1024
@@ -65,6 +66,8 @@ export function registerLessonIpc(db: Database): void {
   ipcMain.handle(IPC.lessonsReadAlong, (_e, id: number) => getReadAlong(db, assertId(id)))
   ipcMain.handle(IPC.lessonsSetPastedTranslation, (_e, id: unknown, text: unknown) => setPastedTranslation(db, assertId(id), text))
   ipcMain.handle(IPC.lessonsSetPastedText, (_e, id: unknown, text: unknown) => setPastedText(db, assertId(id), text))
+  ipcMain.handle(IPC.lyricsSearch, (_e, track: unknown, artist: unknown) => searchLyrics(String(track ?? ''), String(artist ?? '')))
+  ipcMain.handle(IPC.lessonsSetOnlineLyrics, (_e, id: unknown, text: unknown, synced: unknown) => setOnlineLyrics(db, assertId(id), text, synced))
   ipcMain.handle(IPC.lessonsSetReadAlongText, (_e, id: number, relPath: unknown) => setReadAlongText(db, assertId(id), relPath))
 
   ipcMain.handle(IPC.filesOpenLesson, async (_e, id: number) => openPath((await localLessonPath(db, assertId(id))) ?? lessonFilePath(db, assertId(id))))

@@ -18,6 +18,14 @@ const pastedKey = (lessonId: number) => `lyrics.${lessonId}`
 /** Escolha "texto colado" (nenhum caminho de arquivo começa com dois-pontos). */
 export const PASTED = ':pasted'
 
+/** Letra sincronizada baixada da internet (LRC). */
+const onlineKey = (lessonId: number) => `onlineLyrics.${lessonId}`
+export const ONLINE = ':online'
+function onlineLyrics(db: Database, lessonId: number): string | null {
+  const text = getInternal(db, onlineKey(lessonId))
+  return typeof text === 'string' && text ? text : null
+}
+
 function pastedText(db: Database, lessonId: number): string | null {
   const text = getInternal(db, pastedKey(lessonId))
   return typeof text === 'string' && text ? text : null
@@ -109,10 +117,13 @@ export async function getReadAlong(db: Database, lessonId: number): Promise<Read
   // `''` = a pessoa escolheu usar a própria fala.
   const saved = getInternal(db, key(lessonId))
   const chosen = typeof saved === 'string'
+  const online = onlineLyrics(db, lessonId)
+  const extras = { pasted: pastedText(db, lessonId), pastedTranslation: pastedTranslation(db, lessonId), online: online !== null, options: files.map((f) => ({ relPath: f.relPath, name: basename(f.relPath) })) }
+  if (saved === ONLINE && online) return { timing: 'lyrics', lines: parseLrc(online), selected: ONLINE, mismatch: false, ...extras }
   // A letra sincronizada vale mais que a transcrição, a não ser que a pessoa tenha escolhido um texto.
   const lyrics = saved ? [] : await syncedLyrics(db, lessonId)
   if (lyrics.length) {
-    return { timing: 'lyrics', lines: lyrics, selected: null, mismatch: false, pasted: pastedText(db, lessonId), pastedTranslation: pastedTranslation(db, lessonId), options: files.map((f) => ({ relPath: f.relPath, name: basename(f.relPath) })) }
+    return { timing: 'lyrics', lines: lyrics, selected: null, mismatch: false, ...extras }
   }
   const timing = spoken.timing
   const candidates = chosen
@@ -149,15 +160,13 @@ export async function getReadAlong(db: Database, lessonId: number): Promise<Read
     lines: lines ?? segmentsToLines(segments),
     selected,
     mismatch,
-    pasted,
-    pastedTranslation: pastedTranslation(db, lessonId),
-    options: files.map((f) => ({ relPath: f.relPath, name: basename(f.relPath) }))
+    ...extras
   }
 }
 
 export function setReadAlongText(db: Database, lessonId: number, relPath: unknown): void {
   const lesson = lessonRow(db, lessonId)
-  if (relPath !== null && !(relPath === PASTED && pastedText(db, lessonId)) && !courseTexts(db, lesson.courseId).some((f) => f.relPath === relPath)) throw new Error('Texto não encontrado neste curso')
+  if (relPath !== null && !(relPath === PASTED && pastedText(db, lessonId)) && !(relPath === ONLINE && onlineLyrics(db, lessonId)) && !courseTexts(db, lesson.courseId).some((f) => f.relPath === relPath)) throw new Error('Texto não encontrado neste curso')
   setInternal(db, key(lessonId), relPath ?? '')
 }
 
@@ -173,4 +182,15 @@ export function setPastedText(db: Database, lessonId: number, text: unknown): vo
 export function setPastedTranslation(db: Database, lessonId: number, text: unknown): void {
   lessonRow(db, lessonId)
   setInternal(db, translationKey(lessonId), typeof text === 'string' ? text.trim().slice(0, 100_000) : '')
+}
+
+/** Usa a letra escolhida na busca: com horários, vale por si; sem eles, é alinhada como um texto colado. */
+export function setOnlineLyrics(db: Database, lessonId: number, text: unknown, synced: unknown): void {
+  lessonRow(db, lessonId)
+  const clean = typeof text === 'string' ? text.trim().slice(0, 100_000) : ''
+  if (!clean) throw new Error('Letra vazia')
+  if (synced !== true) return setPastedText(db, lessonId, clean)
+  if (!parseLrc(clean).length) throw new Error('A letra veio sem os horários')
+  setInternal(db, onlineKey(lessonId), clean)
+  setInternal(db, key(lessonId), ONLINE)
 }

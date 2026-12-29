@@ -10,6 +10,7 @@ import { PageHeader } from '../components/PageHeader'
 import { EmptyState } from '../components/EmptyState'
 import { Button } from '../components/Button'
 import { Segmented, TextArea, TextInput } from '../components/Field'
+import { Formatting } from '../components/FormatBar'
 import { RichText } from '../components/RichText'
 import { useToast } from '../components/Toast'
 import { SendToNotebookDialog } from '../components/notes/SendToNotebookDialog'
@@ -316,20 +317,22 @@ function NoteRow({ note, checked, onToggle, onMakeCard, context = false }: {
         )}
         {editing ? (
           <div className="space-y-2">
-            <TextArea
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && draft.trim() && newTime !== null) update.mutate()
-                if (e.key === 'Escape') {
-                  e.stopPropagation()
-                  setEditing(false)
-                  setDraft(note.body)
-                }
-              }}
-              autoFocus
-              aria-label="Editar anotação"
-            />
+            <Formatting onChange={setDraft}>
+              <TextArea
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && draft.trim() && newTime !== null) update.mutate()
+                  if (e.key === 'Escape') {
+                    e.stopPropagation()
+                    setEditing(false)
+                    setDraft(note.body)
+                  }
+                }}
+                autoFocus
+                aria-label="Editar anotação"
+              />
+            </Formatting>
             {note.timestampSec !== null && <NoteTimeField value={time} onChange={setTime} invalid={newTime === null} />}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => (setEditing(false), setDraft(note.body))}>
@@ -341,7 +344,7 @@ function NoteRow({ note, checked, onToggle, onMakeCard, context = false }: {
             </div>
           </div>
         ) : (
-          <RichText text={note.body} className="block text-sm break-words select-text" />
+          <RichText styled text={note.body} className="block text-sm break-words select-text" />
         )}
       </div>
       {!editing &&

@@ -12,6 +12,7 @@ import { useToast } from '../Toast'
 import { CardFromNoteDialog } from '../flashcards/CardFromNoteDialog'
 import { SendToNotebookDialog } from '../notes/SendToNotebookDialog'
 import { editedTime, NoteTimeField } from '../notes/NoteTimeField'
+import { Formatting } from '../FormatBar'
 import { RichText } from '../RichText'
 
 function isTyping(target: EventTarget | null): boolean {
@@ -96,20 +97,22 @@ function NoteItem({ note, onSeek, onOpenPage, lessonId, onMakeCard, onSend }: {
       <div className="min-w-0 flex-1">
         {editing ? (
           <div className="space-y-2">
-            <TextArea
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (isSubmit(e) && newTime !== null) update.mutate()
-                if (e.key === 'Escape') {
-                  e.stopPropagation()
-                  setEditing(false)
-                  setDraft(note.body)
-                }
-              }}
-              autoFocus
-              aria-label="Editar anotação"
-            />
+            <Formatting onChange={setDraft}>
+              <TextArea
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (isSubmit(e) && newTime !== null) update.mutate()
+                  if (e.key === 'Escape') {
+                    e.stopPropagation()
+                    setEditing(false)
+                    setDraft(note.body)
+                  }
+                }}
+                autoFocus
+                aria-label="Editar anotação"
+              />
+            </Formatting>
             {note.timestampSec !== null && <NoteTimeField value={time} onChange={setTime} invalid={newTime === null} />}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => (setEditing(false), setDraft(note.body))}>
@@ -122,7 +125,7 @@ function NoteItem({ note, onSeek, onOpenPage, lessonId, onMakeCard, onSend }: {
           </div>
         ) : (
           <>
-            <RichText text={note.body} className="block text-sm break-words select-text" />
+            <RichText styled text={note.body} className="block text-sm break-words select-text" />
             {note.updatedAt > note.createdAt && <p className="mt-0.5 text-xs text-muted">editada</p>}
           </>
         )}

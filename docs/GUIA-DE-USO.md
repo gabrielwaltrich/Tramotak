@@ -93,6 +93,7 @@ diária, sem repetir o que o app já mediu.
 
 ## Privacidade
 Tudo fica no seu computador. Só sai algo se **você** pedir à IA ou à transcrição na nuvem, e só o conteúdo escolhido.
+Em **Ler junto → Buscar letra**, o nome da música e do artista são enviados ao lrclib.net, só quando você clica.
 Não há telemetria, anúncios nem conta.
 
 ## Problemas comuns

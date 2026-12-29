@@ -12,6 +12,7 @@ import type { MindMapData } from './mindmap'
 import type { Compatibility, MediaJob, MediaJobKind, Transcript, WhisperModelId } from './media'
 import type { TitleRules } from './titleRules'
 import type { UpdateInfo } from './updates'
+import type { LyricsResult } from './lyrics'
 import type { SubtitleLook } from './subtitles'
 import type { OnboardingView, SampleInfo } from './onboarding'
 import type { DriveBackupEntry, DriveBackupStatus, DriveFolderEntry, DriveRoot, DriveStatus, SyncStatus } from './drive'
@@ -120,6 +121,8 @@ export const IPC = {
   lessonsReadAlong: 'lessons:readAlong',
   lessonsSetReadAlongText: 'lessons:setReadAlongText',
   lessonsSetPastedText: 'lessons:setPastedText',
+  lyricsSearch: 'lyrics:search',
+  lessonsSetOnlineLyrics: 'lessons:setOnlineLyrics',
   lessonsSetPastedTranslation: 'lessons:setPastedTranslation',
   wordsList: 'words:list',
   wordsSave: 'words:save',
@@ -773,6 +776,9 @@ export interface TramotakApi {
     /** Letra ou texto colado, alinhado com a transcrição; vazio apaga. */
     setPastedText(id: number, text: string): Promise<void>
     setPastedTranslation(id: number, text: string): Promise<void>
+    /** Procura no lrclib.net; envia só o nome da música e do artista. */
+    searchLyrics(track: string, artist: string): Promise<LyricsResult[]>
+    setOnlineLyrics(id: number, text: string, synced: boolean): Promise<void>
     /** Traduções já guardadas, na ordem das frases (`null` = falta). */
     translations(id: number): Promise<(string | null)[]>
     /** Traduz pela IA as que faltam; `redo` refaz todas. `provider` troca de IA só neste pedido. */

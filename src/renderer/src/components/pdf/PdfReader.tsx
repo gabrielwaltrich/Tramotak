@@ -4,6 +4,8 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Highlighter, Loader2, MoveHorizontal, NotebookPen, Search, Trash2, ZoomIn, ZoomOut, BookA, Palette } from 'lucide-react'
 import { bareWord, sentenceAround } from '@shared/readAlong'
 import { MineWordForm } from '../player/MineWordForm'
+import { Formatting } from '../FormatBar'
+import { RichText } from '../RichText'
 import { HIGHLIGHT_COLORS, mergeRects, noteComment, quoteBlock, type HighlightColor, type PdfHighlight, type PdfRect, type PdfRef } from '@shared/pdf'
 import { errorMessage, queryKeys } from '../../lib/api'
 import { nextZoom, openPdf, PDF_TO_CSS, searchable } from '../../lib/pdf'
@@ -83,6 +85,8 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
   const [noteText, setNoteText] = useState('')
   const [custom, setCustom] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  /** Grifo com anotação esperando a escolha: apagar só ele ou os dois. */
+  const [removing, setRemoving] = useState<number | null>(null)
   const pageTexts = useRef<Map<number, string>>(new Map())
   const reachedEnd = useRef(false)
   const anchor = useRef<{ page: number; offset: number } | null>(null)
@@ -282,6 +286,7 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
     const box = pageNode.getBoundingClientRect()
     const fx = (e.clientX - box.left) / box.width
     const fy = (e.clientY - box.top) / box.height
+    setRemoving(null)
     const hit = (byPage.get(Number(pageNode.dataset.page)) ?? []).find((h) => h.rects.some((r) => fx >= r.x && fx <= r.x + r.w && fy >= r.y && fy <= r.y + r.h))
     setPopover(hit ? { kind: 'highlight', highlight: hit, ...position(e.clientX, e.clientY) } : null)
   }
@@ -341,6 +346,19 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
     } catch (error) {
       toast(errorMessage(error), 'error')
     }
+  }
+
+  const removeMark = async (highlight: PdfHighlight, withNotes: boolean) => {
+    try {
+      if (withNotes) for (const n of notesOn(highlight.page, highlight.text)) await window.api.notes.delete(n.id)
+      await window.api.pdf.deleteHighlight(highlight.id)
+    } catch (error) {
+      toast(errorMessage(error), 'error')
+    }
+    setRemoving(null)
+    setPopover(null)
+    await Promise.all([refreshHighlights(), queryClient.invalidateQueries({ queryKey: ['notes'] }), queryClient.invalidateQueries({ queryKey: queryKeys.notes(pdfRef.lessonId) })])
+    if (withNotes) toast('Grifo e anotação excluídos')
   }
 
   const recolor = async (id: number, color: HighlightColor) => {
@@ -588,44 +606,51 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
                   </button>
                   <button
                     type="button"
-                    onClick={async () => {
-                      await window.api.pdf.deleteHighlight(popover.highlight.id).catch((e) => toast(errorMessage(e), 'error'))
-                      setPopover(null)
-                      void refreshHighlights()
+                    onClick={() => {
+                      // Com anotação no trecho, pergunta antes o que fazer com ela.
+                      if (removing !== popover.highlight.id && notesOn(popover.highlight.page, popover.highlight.text).length) setRemoving(popover.highlight.id)
+                      else void removeMark(popover.highlight, false)
                     }}
                     className="inline-flex items-center gap-1 rounded px-2 py-1 text-red-400 hover:bg-red-500/10"
                   >
-                    <Trash2 size={14} /> Remover grifo
+                    <Trash2 size={14} /> {removing === popover.highlight.id ? 'Só o grifo' : 'Remover grifo'}
                   </button>
+                  {removing === popover.highlight.id && (
+                    <button type="button" onClick={() => void removeMark(popover.highlight, true)} className="rounded px-2 py-1 text-red-400 hover:bg-red-500/10">
+                      Grifo e anotação
+                    </button>
+                  )}
                 </div>
                 {custom && <ColorPicker onPick={(color) => void recolor(popover.highlight.id, color)} />}
                 {notesOn(popover.highlight.page, popover.highlight.text).map(
                   (n) =>
                     n.comment && (
-                      <p key={n.id} className="mt-1.5 max-w-80 border-t border-border px-1 pt-1.5 text-xs whitespace-pre-wrap text-muted">
-                        {n.comment}
-                      </p>
+                      <div key={n.id} className="mt-1.5 max-h-48 max-w-96 overflow-y-auto border-t border-border px-1 pt-1.5 text-base text-text">
+                        <RichText styled text={n.comment} className="block break-words" />
+                      </div>
                     )
                 )}
               </div>
             )}
 
             {popover.kind === 'note' && (
-              <div className="w-80 space-y-2 p-1">
+              <div className="w-96 space-y-2 p-1">
                 <p className="text-xs text-muted">Anotação na página {popover.page}</p>
                 {popover.quote && <blockquote className="max-h-24 overflow-y-auto border-l-2 border-accent pl-2 text-xs text-muted">{popover.quote}</blockquote>}
-                <textarea
-                  autoFocus
-                  value={noteText}
-                  onChange={(e) => setNoteText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void saveNote()
-                  }}
-                  rows={3}
-                  placeholder="Seu comentário (opcional)"
-                  aria-label="Comentário da anotação"
-                  className="w-full resize-y rounded-md border border-border bg-bg px-2 py-1.5 text-sm"
-                />
+                <Formatting onChange={setNoteText}>
+                  <textarea
+                    autoFocus
+                    value={noteText}
+                    onChange={(e) => setNoteText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void saveNote()
+                    }}
+                    rows={5}
+                    placeholder="Seu comentário (opcional)"
+                    aria-label="Comentário da anotação"
+                    className="w-full resize-y rounded-md border border-border bg-bg px-2 py-1.5 text-sm"
+                  />
+                </Formatting>
                 <div className="flex justify-end gap-2">
                   {notesOn(popover.page, popover.quote).length > 0 && (
                     <button type="button" onClick={() => (deleting ? void deleteNotes() : setDeleting(true))} className="mr-auto rounded-md px-2 py-1 text-red-400 hover:bg-red-500/10">

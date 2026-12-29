@@ -941,6 +941,7 @@ test('PDF no leitor do app: busca, grifo, anotação na página, conclusão no f
     await clickMark()
     await page.getByRole('button', { name: 'Outra cor' }).click()
     await page.getByRole('slider', { name: 'Cor', exact: true }).fill('270')
+    await page.getByRole('textbox', { name: 'Código hex da cor' }).fill('#8A2BE2')
     await page.getByRole('button', { name: 'Usar esta cor' }).click()
     await expect.poll(() => page.evaluate(() => window.api.pdf.allHighlights().then((l) => l[0].color))).toMatch(/^#[0-9a-f]{6}$/)
 
@@ -962,6 +963,9 @@ test('PDF no leitor do app: busca, grifo, anotação na página, conclusão no f
     await expect(async () => {
       await clickMark()
       await page.getByRole('button', { name: 'Remover grifo' }).click({ timeout: 2000 })
+      // Este trecho tem anotação: o app pergunta; aqui ela fica.
+      const onlyMark = page.getByRole('button', { name: 'Só o grifo' })
+      if (await onlyMark.isVisible()) await onlyMark.click({ timeout: 2000 })
     }).toPass()
     await expect(page.locator('[data-page="2"] [data-highlight]')).toHaveCount(0)
 

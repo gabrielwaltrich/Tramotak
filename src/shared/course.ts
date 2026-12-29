@@ -174,6 +174,8 @@ export interface ReadAlong {
   pasted: string | null
   /** Tradução colada pela pessoa (guia Tradução). */
   pastedTranslation: string | null
+  /** Há letra sincronizada baixada da internet (selecionada = ':online'). */
+  online: boolean
   options: { relPath: string; name: string }[]
 }
 
