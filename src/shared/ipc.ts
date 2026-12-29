@@ -34,7 +34,7 @@ import type { AudioPdf, ReadAlong,
 import type { Appearance } from './appearance'
 import type { PipAppEvent, PipCommand, PipOpenRequest, PipSettings, PipStatus } from './pip'
 import type { LessonReview, ReviewSettings, ReviewStatus } from './review'
-import type { HighlightColor, NewHighlight, PdfHighlight } from './pdf'
+import type { HighlightColor, HighlightEntry, NewHighlight, PdfHighlight } from './pdf'
 import type { PomodoroSettings, PomodoroState } from './pomodoro'
 import type { CourseGenerateProgress, CourseGenerateRequest, CourseMaterialSummary } from './courseGenerate'
 
@@ -122,6 +122,7 @@ export const IPC = {
   wordsDelete: 'words:delete',
   aiTranslations: 'ai:translations',
   aiTranslate: 'ai:translate',
+  aiTranslationProgress: 'ai:translationProgress',
   aiWordMeaning: 'ai:wordMeaning',
   progressSave: 'progress:save',
   progressSetCompleted: 'progress:setCompleted',
@@ -294,6 +295,7 @@ export const IPC = {
   pdfHighlights: 'pdf:highlights',
   pdfHighlightCreate: 'pdf:highlightCreate',
   pdfHighlightColor: 'pdf:highlightColor',
+  pdfAllHighlights: 'pdf:allHighlights',
   pdfHighlightDelete: 'pdf:highlightDelete',
   reviewStatus: 'review:status',
   reviewGet: 'review:get',
@@ -606,6 +608,8 @@ export interface TramotakApi {
     /** Grifos do PDF da aula (`assetPath` nulo) ou de um anexo PDF dela. */
     highlights(lessonId: number, assetPath: string | null): Promise<PdfHighlight[]>
     createHighlight(input: NewHighlight): Promise<PdfHighlight>
+    /** Todos os grifos, de todos os cursos, com aula e curso. */
+    allHighlights(): Promise<HighlightEntry[]>
     setHighlightColor(id: number, color: HighlightColor): Promise<void>
     deleteHighlight(id: number): Promise<void>
   }
@@ -766,8 +770,10 @@ export interface TramotakApi {
     setPastedTranslation(id: number, text: string): Promise<void>
     /** Traduções já guardadas, na ordem das frases (`null` = falta). */
     translations(id: number): Promise<(string | null)[]>
-    /** Traduz pela IA as que faltam; `redo` refaz todas. */
-    translate(id: number, redo?: boolean): Promise<(string | null)[]>
+    /** Traduz pela IA as que faltam; `redo` refaz todas. `provider` troca de IA só neste pedido. */
+    translate(id: number, redo?: boolean, provider?: AiProvider): Promise<(string | null)[]>
+    /** Frases traduzidas e a traduzir da tradução em andamento desta aula (`null` = nenhuma). */
+    translationProgress(id: number): Promise<{ done: number; total: number; provider: AiProvider } | null>
     /** Significado de uma palavra na frase, em português. */
     wordMeaning(word: string, sentence: string): Promise<string>
   }
@@ -786,7 +792,8 @@ export interface TramotakApi {
     list(lessonId: number): Promise<Note[]>
     /** Em PDFs, `page` (e `assetPath` para um anexo) no lugar do horário. */
     create(input: { lessonId: number; timestampSec: number | null; body: string; page?: number | null; assetPath?: string | null }): Promise<Note>
-    update(id: number, body: string): Promise<Note>
+    /** `timestampSec` troca o horário (só em anotação de vídeo). */
+    update(id: number, body: string, timestampSec?: number): Promise<Note>
     delete(id: number): Promise<void>
     /** Todas as anotações (ou só as de um curso), com aula, módulos e curso. */
     all(courseId?: number | null): Promise<NoteEntry[]>

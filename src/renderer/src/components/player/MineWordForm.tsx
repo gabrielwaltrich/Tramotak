@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { BookmarkPlus, Sparkles, X } from 'lucide-react'
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { BookmarkPlus, X } from 'lucide-react'
 import { errorMessage, queryKeys } from '../../lib/api'
 import { Button } from '../Button'
 import { TextInput } from '../Field'
@@ -13,23 +13,20 @@ export interface MinedWord {
   timestampSec: number | null
 }
 
-/** Palavra minerada vira flashcard: a frente tem a palavra e a frase; o verso, o significado. */
-export function MineWordForm({ mined, lessonId, autoSuggest = false, onClose }: { mined: MinedWord; lessonId: number; autoSuggest?: boolean; onClose: () => void }) {
+/** Palavra clicada: a tradução pela IA aparece ao lado, e a pessoa anota o que entendeu; vira vocabulário ou flashcard. */
+export function MineWordForm({ mined, lessonId, onClose }: { mined: MinedWord; lessonId: number; onClose: () => void }) {
   const queryClient = useQueryClient()
   const toast = useToast()
   const [meaning, setMeaning] = useState('')
-  const suggest = useMutation({
-    mutationFn: () => window.api.lessons.wordMeaning(mined.word, mined.sentence),
-    onSuccess: setMeaning,
-    onError: (error) => toast(errorMessage(error), 'error')
+  // Guardada enquanto o app está aberto: clicar de novo na mesma palavra não gasta outro pedido.
+  const translation = useQuery({
+    queryKey: ['word-translation', mined.word, mined.sentence],
+    queryFn: () => window.api.lessons.wordMeaning(mined.word, mined.sentence),
+    staleTime: Infinity,
+    retry: false
   })
-  const asked = useRef(false)
-  const { mutate: askMeaning } = suggest
-  useEffect(() => {
-    if (!autoSuggest || asked.current) return
-    asked.current = true
-    askMeaning()
-  }, [autoSuggest, askMeaning])
+  const own = meaning.trim()
+  const ai = translation.data ?? ''
 
   const save = useMutation({
     mutationFn: async () => {
@@ -40,7 +37,7 @@ export function MineWordForm({ mined, lessonId, autoSuggest = false, onClose }: 
         lessonId,
         timestampSec: mined.timestampSec,
         front: `${mined.word}\n\n${mined.sentence}`,
-        back: [meaning.trim(), mined.translation].filter(Boolean).join('\n\n')
+        back: [...new Set([own, ai, mined.translation])].filter(Boolean).join('\n\n')
       })
     },
     onSuccess: () => {
@@ -52,7 +49,7 @@ export function MineWordForm({ mined, lessonId, autoSuggest = false, onClose }: 
   })
 
   const keep = useMutation({
-    mutationFn: () => window.api.words.save({ word: mined.word, sentence: mined.sentence, meaning, lessonId, timestampSec: mined.timestampSec }),
+    mutationFn: () => window.api.words.save({ word: mined.word, sentence: mined.sentence, meaning: own || ai, lessonId, timestampSec: mined.timestampSec }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['words'] })
       toast(`“${mined.word}” guardada no Vocabulário`, 'success')
@@ -70,15 +67,25 @@ export function MineWordForm({ mined, lessonId, autoSuggest = false, onClose }: 
         save.mutate()
       }}
     >
-      <strong className="px-1 text-sm">{mined.word}</strong>
-      <TextInput autoFocus value={meaning} onChange={(e) => setMeaning(e.target.value)} placeholder="Significado" aria-label="Significado" className="min-w-40 flex-1" />
-      <Button type="button" variant="ghost" onClick={() => suggest.mutate()} disabled={suggest.isPending}>
-        <Sparkles size={14} /> {suggest.isPending ? 'Buscando…' : 'Sugerir'}
-      </Button>
+      <p className="w-full px-1 text-sm" aria-live="polite">
+        <strong>{mined.word}</strong>
+        {translation.isFetching && <span className="text-muted"> · traduzindo…</span>}
+        {!translation.isFetching && ai && <span> → {ai}</span>}
+        {!translation.isFetching && translation.isError && (
+          <span className="text-muted">
+            {' '}
+            · sem tradução: {errorMessage(translation.error)}{' '}
+            <button type="button" onClick={() => void translation.refetch()} className="text-accent underline">
+              Tentar de novo
+            </button>
+          </span>
+        )}
+      </p>
+      <TextInput autoFocus value={meaning} onChange={(e) => setMeaning(e.target.value)} placeholder="O que você entendeu (opcional)" aria-label="Meu significado" className="min-w-40 flex-1" />
       <Button type="button" onClick={() => keep.mutate()} disabled={keep.isPending} title="Guardar no Vocabulário como palavra nova">
         <BookmarkPlus size={14} /> Palavra nova
       </Button>
-      <Button type="submit" variant="ghost" disabled={save.isPending || (!meaning.trim() && !mined.translation)}>
+      <Button type="submit" variant="ghost" disabled={save.isPending || (!own && !ai && !mined.translation)}>
         Criar flashcard
       </Button>
       <button type="button" onClick={onClose} aria-label="Fechar" className="grid size-8 place-items-center rounded-md text-muted hover:text-text">

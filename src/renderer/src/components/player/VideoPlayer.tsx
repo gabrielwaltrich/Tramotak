@@ -17,6 +17,7 @@ import {
 import type { LessonView } from '@shared/course'
 import { isAudioPath } from '@shared/media'
 import { formatClock } from '@shared/format'
+import { translationVtt } from '@shared/readAlong'
 import { startPosition, type PipOpenRequest, type PipPlayback } from '@shared/pip'
 import { errorMessage, queryKeys } from '../../lib/api'
 import { onPipEvent, pipStatus, setPipReturnTarget, usePipStatus } from '../../lib/pip'
@@ -26,9 +27,14 @@ import { playerPrefs, SPEEDS } from './prefs'
 import { useProgressTracker } from './useProgressTracker'
 import { ConvertOffer } from './ConvertOffer'
 import { preferredTrack, subtitleLabel } from './subtitles'
+import { useTranslation } from './useTranslation'
 
 const HIDE_CONTROLS_MS = 2500
 const SEEK_STEP = 10
+/** Preferência de legenda "tradução por IA" (não é um idioma de arquivo). */
+const AI_SUBTITLE = 'ai'
+/** A mesma, com o original em cima. */
+const AI_DUAL_SUBTITLE = 'ai-dual'
 
 /** Horário para acompanhar a janela flutuante sem chegar ao fim do vídeo daqui (que dispararia "terminou"). */
 const syncTarget = (time: number, duration: number) => (Number.isFinite(duration) && duration > 1 ? Math.min(time, duration - 0.5) : time)
@@ -139,7 +145,26 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
     ...lesson.assets.filter((a) => a.kind === 'subtitle'),
     ...(lesson.transcriptUrl ? [{ id: -1, kind: 'subtitle' as const, name: 'Transcrição automática', lang: null, url: lesson.transcriptUrl }] : [])
   ]
-  const [track, setTrack] = useState(() => preferredTrack(subtitles, playerPrefs.subtitle()))
+  // A tradução da IA entra como mais uma legenda, depois das do curso.
+  const aiTrack = subtitles.length
+  const [track, setTrack] = useState(() => (playerPrefs.subtitle().startsWith(AI_SUBTITLE) ? aiTrack : preferredTrack(subtitles, playerPrefs.subtitle())))
+  const [dual, setDual] = useState(() => playerPrefs.subtitle() === AI_DUAL_SUBTITLE)
+  const translation = useTranslation(lesson.id)
+  const lines = translation.data.data?.lines ?? []
+  const canTranslate = lines.some((l) => l.start !== null)
+  const vtt = translationVtt(lines, translation.translations.data ?? [], dual)
+  const [aiUrl, setAiUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!vtt) return
+    const url = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }))
+    // O endereço do blob nasce e morre com o efeito (senão vaza memória), e o <track> precisa dele no render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAiUrl(url)
+    return () => {
+      URL.revokeObjectURL(url)
+      setAiUrl(null)
+    }
+  }, [vtt])
 
   // Janela flutuante: com ela aberta nesta aula, o vídeo daqui fica pausado e acompanha o horário de lá (anotações,
   // transcrição e IA continuam usando o horário certo).
@@ -150,7 +175,8 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
   const settings = useQuery({ queryKey: queryKeys.settings, queryFn: () => window.api.settings.get() })
   const autoOpenRef = useRef(false)
   const playbackRef = useRef<PipPlayback>({ rate, volume, muted, subtitle: 'off' })
-  const subtitle = track < 0 ? 'off' : (subtitles[track]?.lang ?? '')
+  // A janela flutuante não recebe a tradução da IA: lá fica sem legenda.
+  const subtitle = track < 0 || track === aiTrack ? 'off' : (subtitles[track]?.lang ?? '')
   useEffect(() => {
     pipHereRef.current = pipHere
     autoOpenRef.current = settings.data?.pip.autoOpen ?? false
@@ -167,7 +193,7 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
     apply()
     video.textTracks.addEventListener('addtrack', apply)
     return () => video.textTracks.removeEventListener('addtrack', apply)
-  }, [track, videoRef, lesson.id])
+  }, [track, videoRef, lesson.id, aiUrl])
 
   useEffect(() => {
     const video = videoRef.current
@@ -239,9 +265,15 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
     else containerRef.current?.requestFullscreen()
   }, [])
 
-  const chooseTrack = (index: number) => {
+  const chooseTrack = (value: number) => {
+    // No menu, a opção com os dois idiomas vem depois da só em português; no vídeo, é a mesma faixa.
+    const both = value === aiTrack + 1
+    const index = both ? aiTrack : value
     setTrack(index)
-    playerPrefs.setSubtitle(index < 0 ? 'off' : (subtitles[index].lang ?? ''))
+    setDual(both)
+    playerPrefs.setSubtitle(index < 0 ? 'off' : index === aiTrack ? (both ? AI_DUAL_SUBTITLE : AI_SUBTITLE) : (subtitles[index].lang ?? ''))
+    // Escolher a tradução traduz o que ainda falta.
+    if (index === aiTrack && !translation.running && translation.translations.data?.some((t) => t === null)) translation.translate.mutate({ redo: false })
   }
 
   /** Velocidade, volume e legenda mudados na janela flutuante passam a valer aqui. */
@@ -252,6 +284,8 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
       setMuted(p.muted)
       playerPrefs.setVolume(p.volume)
       playerPrefs.setMuted(p.muted)
+      // Voltando da janela flutuante sem legenda, a tradução escolhida aqui continua.
+      if (p.subtitle === 'off' && playerPrefs.subtitle().startsWith(AI_SUBTITLE)) return
       setTrack(preferredTrack(subtitles, p.subtitle))
       playerPrefs.setSubtitle(p.subtitle)
     },
@@ -480,6 +514,7 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
         {subtitles.map((s) => (
           <track key={s.id} kind="subtitles" src={s.url} srcLang={s.lang ?? undefined} label={subtitleLabel(s.lang, s.name)} />
         ))}
+        {aiUrl && <track key={aiUrl} kind="subtitles" src={aiUrl} srcLang="pt-BR" label={dual ? 'Original + português (IA)' : 'Português (tradução por IA)'} />}
       </video>
 
       {audioOnly && !error && (
@@ -492,6 +527,12 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/85 p-6 text-center text-white">
           <p className="font-medium">{audioOnly ? 'Este áudio' : 'Este vídeo'} não pode ser reproduzido aqui</p>
           <ConvertOffer lessonId={lesson.id} />
+        </div>
+      )}
+
+      {track === aiTrack && translation.running && (
+        <div role="status" className="pointer-events-none absolute top-4 right-4 rounded-full bg-black/75 px-3 py-1 text-xs text-white">
+          Traduzindo a legenda… {translation.percent}%
         </div>
       )}
 
@@ -579,12 +620,21 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
                 options={SPEEDS.map((s) => ({ value: s, label: s === 1 ? 'Normal' : `${s}×` }))}
                 onChange={changeRate}
               />
-              {subtitles.length > 0 && (
+              {(subtitles.length > 0 || canTranslate) && (
                 <PopMenu
                   label="Legendas"
                   icon={<Captions size={18} className={track >= 0 ? 'text-accent' : ''} />}
-                  value={track}
-                  options={[{ value: -1, label: 'Desligadas' }, ...subtitles.map((s, i) => ({ value: i, label: subtitleLabel(s.lang, s.name) }))]}
+                  value={track === aiTrack && dual ? aiTrack + 1 : track}
+                  options={[
+                    { value: -1, label: 'Desligadas' },
+                    ...subtitles.map((s, i) => ({ value: i, label: subtitleLabel(s.lang, s.name) })),
+                    ...(canTranslate
+                      ? [
+                          { value: aiTrack, label: 'Português (tradução por IA)' },
+                          { value: aiTrack + 1, label: 'Original + português (IA)' }
+                        ]
+                      : [])
+                  ]}
                   onChange={chooseTrack}
                 />
               )}

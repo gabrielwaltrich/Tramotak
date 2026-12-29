@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { Loader2, Mic, Play, Square, Volume2 } from 'lucide-react'
-import { checkDictation, shadowSeconds, type ReadAlongLine } from '@shared/readAlong'
+import { Check, Loader2, Mic, Play, Square, Volume2 } from 'lucide-react'
+import { checkDictation, type ReadAlongLine } from '@shared/readAlong'
 import { errorMessage } from '../../lib/api'
 import { Button } from '../Button'
 
 export type TimedLine = ReadAlongLine & { start: number; end: number }
-type Phase = 'idle' | 'listening' | 'repeating' | 'done'
+type Phase = 'idle' | 'listening' | 'ready' | 'recording' | 'done'
+/** Teto de uma gravação esquecida ligada (e do tamanho enviado para conferir). */
+const MAX_RECORDING_MS = 120_000
 
-/** Shadowing: toca a frase, grava a repetição, deixa comparar e conferir. A gravação não é guardada. */
+/** Shadowing: toca a frase, a pessoa grava a repetição no tempo dela, compara e confere. A gravação não é guardada. */
 export function ShadowingPanel({ lines, first, language, videoRef, renderLine }: {
   lines: TimedLine[]
   first: number
@@ -25,6 +27,8 @@ export function ShadowingPanel({ lines, first, language, videoRef, renderLine }:
   const line = lines[at]
   /** Cancela o que a rodada atual deixou agendado (tempo, microfone). */
   const cancel = useRef<() => void>(() => {})
+  /** Encerra a gravação em andamento, guardando o que foi falado. */
+  const finish = useRef<() => void>(() => {})
 
   const check = useMutation({
     mutationFn: async (blob: Blob) => checkDictation(line.text, await window.api.media.checkSpeech(new Uint8Array(await blob.arrayBuffer()), language))
@@ -41,6 +45,7 @@ export function ShadowingPanel({ lines, first, language, videoRef, renderLine }:
     if (recording) URL.revokeObjectURL(recording.url)
   }, [recording])
 
+  /** Toca a frase e deixa a gravação à espera do clique. */
   const run = async (position: number) => {
     stop()
     const video = videoRef.current
@@ -48,14 +53,9 @@ export function ShadowingPanel({ lines, first, language, videoRef, renderLine }:
     if (!video || !current) return setPhase('idle')
     let canceled = false
     let poll: ReturnType<typeof setInterval> | undefined
-    let timeout: ReturnType<typeof setTimeout> | undefined
-    let stream: MediaStream | null = null
-    const release = () => stream?.getTracks().forEach((t) => t.stop())
     cancel.current = () => {
       canceled = true
       clearInterval(poll)
-      clearTimeout(timeout)
-      release()
     }
     setIndex(position)
     setRecording(null)
@@ -74,26 +74,34 @@ export function ShadowingPanel({ lines, first, language, videoRef, renderLine }:
     clearInterval(poll)
     if (canceled) return
     video.pause()
-    setPhase('repeating')
+    setPhase('ready')
+  }
 
-    let recorder: MediaRecorder | null = null
+  const record = async () => {
+    stop()
+    let canceled = false
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    let stream: MediaStream | null = null
+    const release = () => stream?.getTracks().forEach((t) => t.stop())
+    cancel.current = () => {
+      canceled = true
+      clearTimeout(timeout)
+      release()
+    }
+    const next = () => {
+      setPhase('done')
+      if (auto && at + 1 < lines.length) timeout = setTimeout(() => void run(at + 1), 800)
+    }
+    setRecording(null)
+    setProblem(null)
+    resetCheck()
+    setPhase('recording')
     const chunks: Blob[] = []
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       if (canceled) return release()
-      recorder = new MediaRecorder(stream)
+      const recorder = new MediaRecorder(stream)
       recorder.ondataavailable = (e) => chunks.push(e.data)
-      recorder.start()
-    } catch {
-      // Sem microfone, o shadowing continua: só não grava.
-      setProblem('Não consegui usar o microfone; repita em voz alta mesmo assim.')
-    }
-    timeout = setTimeout(() => {
-      const next = () => {
-        setPhase('done')
-        if (auto && position + 1 < lines.length) timeout = setTimeout(() => void run(position + 1), 800)
-      }
-      if (!recorder) return next()
       recorder.onstop = () => {
         release()
         if (canceled) return
@@ -101,11 +109,22 @@ export function ShadowingPanel({ lines, first, language, videoRef, renderLine }:
         setRecording({ url: URL.createObjectURL(blob), blob })
         next()
       }
-      recorder.stop()
-    }, shadowSeconds(current, video.playbackRate) * 1000)
+      recorder.start()
+      finish.current = () => {
+        clearTimeout(timeout)
+        finish.current = () => {}
+        recorder.stop()
+      }
+      timeout = setTimeout(() => finish.current(), MAX_RECORDING_MS)
+    } catch {
+      // Sem microfone, o shadowing continua: só não grava.
+      if (canceled) return
+      setProblem('Não consegui usar o microfone; repita em voz alta mesmo assim.')
+      next()
+    }
   }
 
-  const busy = phase === 'listening' || phase === 'repeating'
+  const busy = phase === 'listening' || phase === 'recording'
   return (
     <div className="space-y-3 py-2">
       <div className="flex items-center gap-3 text-xs text-muted">
@@ -113,7 +132,7 @@ export function ShadowingPanel({ lines, first, language, videoRef, renderLine }:
           Frase {at + 1} de {lines.length}
         </span>
         <span role="status" className="font-medium text-accent">
-          {phase === 'listening' ? 'Ouça…' : phase === 'repeating' ? 'Sua vez: repita' : ''}
+          {phase === 'listening' ? 'Ouça…' : phase === 'ready' ? 'Sua vez: clique em Gravar' : phase === 'recording' ? 'Gravando… fale e depois pare' : ''}
         </span>
         <label className="ml-auto flex items-center gap-1.5">
           <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Avançar sozinho
@@ -121,7 +140,11 @@ export function ShadowingPanel({ lines, first, language, videoRef, renderLine }:
       </div>
       <div className="rounded-lg bg-accent-soft px-3 py-2 text-lg leading-relaxed">{renderLine(line)}</div>
       <div className="flex flex-wrap gap-2">
-        {busy ? (
+        {phase === 'recording' ? (
+          <Button type="button" onClick={() => finish.current()}>
+            <Square size={14} /> Parar gravação
+          </Button>
+        ) : phase === 'listening' ? (
           <Button
             type="button"
             onClick={() => {
@@ -131,10 +154,19 @@ export function ShadowingPanel({ lines, first, language, videoRef, renderLine }:
           >
             <Square size={14} /> Parar
           </Button>
-        ) : (
+        ) : phase === 'idle' ? (
           <Button type="button" onClick={() => void run(at)}>
-            <Play size={14} /> {phase === 'done' ? 'Repetir' : 'Começar'}
+            <Play size={14} /> Começar
           </Button>
+        ) : (
+          <>
+            <Button type="button" onClick={() => void record()}>
+              <Mic size={14} /> {recording ? 'Gravar de novo' : 'Gravar'}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => void run(at)}>
+              <Play size={14} /> Ouvir de novo
+            </Button>
+          </>
         )}
         <Button type="button" variant="ghost" disabled={at <= 0} onClick={() => void run(at - 1)}>
           Anterior
@@ -148,7 +180,7 @@ export function ShadowingPanel({ lines, first, language, videoRef, renderLine }:
               <Volume2 size={14} /> Minha voz
             </Button>
             <Button type="button" variant="ghost" disabled={check.isPending} onClick={() => check.mutate(recording.blob)}>
-              {check.isPending ? <Loader2 size={14} className="animate-spin" /> : <Mic size={14} />} Conferir fala
+              {check.isPending ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Conferir fala
             </Button>
           </>
         )}

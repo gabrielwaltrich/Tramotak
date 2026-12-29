@@ -914,6 +914,45 @@ test('PDF no leitor do app: busca, grifo, anotação na página, conclusão no f
     await page.getByRole('button', { name: 'Salvar', exact: true }).click()
     await expect(page.getByRole('button', { name: 'p. 2' })).toBeVisible()
 
+    // Anotar sobre o grifo, reabrir para editar (sem criar outra) e excluir
+    const clickMark = async () => {
+      await page.locator('[data-page="2"] [data-highlight]').first().scrollIntoViewIfNeeded()
+      const mark = (await page.locator('[data-page="2"] [data-highlight]').first().boundingBox())!
+      await page.mouse.click(mark.x + 4, mark.y + mark.height / 2)
+    }
+    await clickMark()
+    await page.getByRole('button', { name: 'Anotar', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Comentário da anotação' }).fill('primeira ideia')
+    await page.getByRole('button', { name: 'Salvar anotação' }).click()
+    await clickMark()
+    await page.getByRole('button', { name: 'Editar anotação' }).filter({ hasText: 'Editar anotação' }).click()
+    const comment = page.getByRole('textbox', { name: 'Comentário da anotação' })
+    await expect(comment).toHaveValue('primeira ideia')
+    await comment.fill('primeira ideia, ampliada')
+    await page.getByRole('button', { name: 'Salvar anotação' }).click()
+    const quoted = () => page.evaluate((id) => window.api.notes.list(id).then((l) => l.filter((n) => n.body.startsWith('>')).map((n) => n.body)), lessonId)
+    await expect.poll(quoted).toEqual([expect.stringContaining('primeira ideia, ampliada')])
+
+    // Outra cor, escolhida arrastando
+    await clickMark()
+    await page.getByRole('button', { name: 'Outra cor' }).click()
+    await page.getByRole('slider', { name: 'Cor', exact: true }).fill('270')
+    await page.getByRole('button', { name: 'Usar esta cor' }).click()
+    await expect.poll(() => page.evaluate(() => window.api.pdf.allHighlights().then((l) => l[0].color))).toMatch(/^#[0-9a-f]{6}$/)
+
+    await clickMark()
+    await page.getByRole('button', { name: 'Editar anotação' }).filter({ hasText: 'Editar anotação' }).click()
+    await page.getByRole('button', { name: 'Excluir anotação' }).filter({ hasText: 'Excluir anotação' }).click()
+    await page.getByRole('button', { name: 'Confirmar exclusão' }).click()
+    await expect.poll(quoted).toEqual([])
+
+    // Destaques: o trecho aparece em Anotações e volta para a página dele
+    await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Anotações' }).click()
+    await page.getByRole('button', { name: 'Destaques' }).or(page.getByRole('radio', { name: 'Destaques' })).click()
+    await expect(page.getByText('1 destaque')).toBeVisible()
+    await page.getByRole('link', { name: /p\. 2$/ }).click()
+    await expect(pageBox).toHaveValue('2')
+
     // Clicar no grifo: opções; remover
     await page.locator('[data-page="2"] [data-highlight]').scrollIntoViewIfNeeded()
     const mark = (await page.locator('[data-page="2"] [data-highlight]').boundingBox())!
@@ -1417,8 +1456,13 @@ test('ler junto: frases do texto do curso com o horário da legenda, clique para
   const server = createServer(async (req, res) => {
     let body = ''
     for await (const chunk of req) body += chunk
-    const lines = Object.keys(JSON.parse(JSON.parse(body).messages.at(-1).content).frases)
+    const asked = JSON.parse(JSON.parse(body).messages.at(-1).content)
+    // Clique numa palavra: a IA traduz só ela.
+    if (asked.word) return res.end(JSON.stringify({ message: { content: JSON.stringify({ meaning: `${asked.word} em português` }) }, done: true }))
+    const lines = Object.keys(asked.frases)
     const version = ++requests === 1 ? 'tradução' : 'nova tradução'
+    // A primeira resposta demora, para o andamento aparecer (e sobreviver à troca de guia).
+    if (requests === 1) await new Promise((resolve) => setTimeout(resolve, 2500))
     const content = JSON.stringify({ frases: Object.fromEntries(lines.map((n) => [n, `${version} ${n}`])), glossario: {} })
     res.end(JSON.stringify({ message: { content }, done: true }))
   })
@@ -1438,17 +1482,49 @@ test('ler junto: frases do texto do curso com o horário da legenda, clique para
     await expect(second).toHaveAttribute('aria-current', 'true')
     const video = page.locator('video')
     await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThanOrEqual(5)
+    // Parado: o vídeo curto terminaria no meio do teste e passaria para a próxima aula.
+    await video.evaluate((v: HTMLVideoElement) => v.pause())
 
     await panel.getByRole('button', { name: 'Tradução por IA' }).click()
+    await expect(panel.getByRole('button', { name: 'Traduzindo… 0%' })).toBeDisabled()
+    await page.getByRole('tab', { name: /^Anotações/ }).click()
+    await page.getByRole('tab', { name: 'Ler junto' }).click()
+    await expect(panel.getByText('0 de 2 frases.')).toBeVisible()
     await expect(panel.getByText('tradução 2', { exact: true })).toBeVisible()
     await panel.getByRole('button', { name: 'Refazer tradução' }).click()
+    const redo = panel.getByRole('group', { name: 'Refazer tradução' })
+    await expect(redo.getByRole('combobox', { name: 'Traduzir com' })).toHaveValue('ollama')
+    await redo.getByRole('button', { name: 'Refazer', exact: true }).click()
     await expect(panel.getByText('nova tradução 2')).toBeVisible()
+
+    // Só português, só o original ou os dois
+    await panel.getByRole('button', { name: 'Só português' }).click()
+    await expect(panel.getByRole('button', { name: /^nova tradução 2/ })).toBeVisible()
+    await panel.getByRole('button', { name: 'Só original' }).click()
+    await expect(panel.getByText('nova tradução 2')).toBeHidden()
+    await panel.getByRole('button', { name: 'Os dois' }).click()
+
+    // A tradução como legenda sobre o vídeo, escolhida no menu do player
+    await page.getByRole('button', { name: 'Legendas' }).click()
+    await page.getByRole('menuitemradio', { name: 'Português (tradução por IA)' }).click()
+    await expect
+      .poll(() =>
+        video.evaluate((v: HTMLVideoElement) =>
+          Array.from(v.textTracks)
+            .filter((t) => t.mode === 'showing')
+            .flatMap((t) => Array.from(t.cues ?? []).map((c) => (c as VTTCue).text))
+        )
+      )
+      .toContain('nova tradução 2')
+    await page.getByRole('button', { name: 'Legendas' }).click()
+    await page.getByRole('menuitemradio', { name: 'Desligadas' }).click()
 
     // Minerar: a carta leva a palavra, a frase e a tradução
     await panel.getByRole('button', { name: 'Minerar palavras' }).click()
     await panel.getByRole('button', { name: 'everywhere.' }).click()
     const form = panel.getByRole('form', { name: 'Minerar palavra' })
-    await form.getByRole('textbox', { name: 'Significado' }).fill('em todo lugar')
+    await expect(form).toContainText('everywhere em português')
+    await form.getByRole('textbox', { name: 'Meu significado' }).fill('em todo lugar')
     await form.getByRole('button', { name: 'Criar flashcard' }).click()
     await expect(page.getByText('Flashcard criado no baralho do curso')).toBeVisible()
     await expect(form).toBeHidden()
@@ -1501,8 +1577,12 @@ test('ler junto: frases do texto do curso com o horário da legenda, clique para
     })
     await panel.getByRole('button', { name: 'Shadowing' }).click()
     await panel.getByRole('button', { name: 'Começar' }).click()
-    await expect(panel.getByRole('status')).toHaveText('Sua vez: repita', { timeout: 20_000 })
-    await expect(panel.getByRole('button', { name: 'Repetir', exact: true })).toBeVisible({ timeout: 20_000 })
+    await expect(panel.getByRole('status')).toHaveText('Sua vez: clique em Gravar', { timeout: 20_000 })
+    await panel.getByRole('button', { name: 'Gravar', exact: true }).click()
+    // A gravação só para no clique.
+    await page.waitForTimeout(1200)
+    await panel.getByRole('button', { name: 'Parar gravação' }).click()
+    await expect(panel.getByRole('button', { name: 'Gravar de novo' })).toBeVisible({ timeout: 20_000 })
     await expect(panel.getByRole('button', { name: 'Minha voz' })).toBeVisible()
     await panel.getByRole('button', { name: 'Conferir fala' }).click()
     await expect(panel.getByText(/baixe um modelo em Configurações/)).toBeVisible()

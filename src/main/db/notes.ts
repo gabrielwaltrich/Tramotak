@@ -53,9 +53,16 @@ export function createNote(
   return getNote(db, Number(lastInsertRowid))
 }
 
-export function updateNote(db: Database, id: number, body: string, now = Math.floor(Date.now() / 1000)): Note {
-  const { changes } = db.prepare('UPDATE notes SET body_md = ?, updated_at = ? WHERE id = ?').run(cleanBody(body), now, id)
-  if (!changes) throw new Error('Anotação não encontrada')
+/** `timestampSec` corrige o horário de uma anotação de vídeo; sem ele, o horário fica como está. */
+export function updateNote(db: Database, id: number, body: string, now = Math.floor(Date.now() / 1000), timestampSec?: number): Note {
+  const note = getNote(db, id)
+  let timestamp = note.timestampSec
+  if (timestampSec !== undefined) {
+    if (timestamp === null) throw new Error('Esta anotação não tem horário de vídeo')
+    if (!Number.isFinite(timestampSec) || timestampSec < 0) throw new Error('Horário inválido')
+    timestamp = timestampSec
+  }
+  db.prepare('UPDATE notes SET body_md = ?, timestamp_sec = ?, updated_at = ? WHERE id = ?').run(cleanBody(body), timestamp, now, id)
   return getNote(db, id)
 }
 

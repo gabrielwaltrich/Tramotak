@@ -24,11 +24,47 @@ export const HIGHLIGHT_COLORS = [
   { id: 'pink', label: 'Rosa', fill: 'rgb(244 114 182 / 0.35)', swatch: '#f472b6' }
 ] as const
 
-export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number]['id']
+/** Uma das cores padrão ou qualquer outra, escolhida pela pessoa (`#rrggbb`). */
+export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number]['id'] | `#${string}`
 
-export const isHighlightColor = (v: unknown): v is HighlightColor => HIGHLIGHT_COLORS.some((c) => c.id === v)
+const HEX_COLOR = /^#[0-9a-f]{6}$/i
+const preset = (color: string) => HIGHLIGHT_COLORS.find((c) => c.id === color)
 
-export const highlightFill = (color: string): string => (HIGHLIGHT_COLORS.find((c) => c.id === color) ?? HIGHLIGHT_COLORS[0]).fill
+export const isHighlightColor = (v: unknown): v is HighlightColor => typeof v === 'string' && (preset(v) !== undefined || HEX_COLOR.test(v))
+
+/** O grifo sobre a página (translúcido). */
+export function highlightFill(color: string): string {
+  if (!HEX_COLOR.test(color)) return (preset(color) ?? HIGHLIGHT_COLORS[0]).fill
+  const n = parseInt(color.slice(1), 16)
+  return `rgb(${n >> 16} ${(n >> 8) & 255} ${n & 255} / 0.38)`
+}
+
+/** A cor cheia, para bolinhas e marcas. */
+export const highlightSwatch = (color: string): string => (HEX_COLOR.test(color) ? color : (preset(color) ?? HIGHLIGHT_COLORS[0]).swatch)
+
+/** Matiz (0–360) e claridade (0–100) do seletor livre → `#rrggbb`, com saturação fixa (cor de marca-texto). */
+export function hueColor(hue: number, lightness: number): `#${string}` {
+  const l = lightness / 100
+  const a = 0.85 * Math.min(l, 1 - l)
+  const channel = (n: number) => {
+    const k = (n + hue / 30) % 12
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))))
+      .toString(16)
+      .padStart(2, '0')
+  }
+  return `#${channel(0)}${channel(8)}${channel(4)}`
+}
+
+/** O trecho citado no começo da anotação feita sobre ele. */
+export const quoteBlock = (quote: string): string => (quote ? `> ${quote.replace(/\n/g, '\n> ')}` : '')
+
+/** O comentário da anotação sobre este trecho; `null` se a anotação não é dele. */
+export function noteComment(body: string, quote: string): string | null {
+  const block = quoteBlock(quote)
+  if (!block) return null
+  if (body === block) return ''
+  return body.startsWith(`${block}\n\n`) ? body.slice(block.length + 2) : null
+}
 
 export interface PdfHighlight {
   id: number
@@ -39,6 +75,13 @@ export interface PdfHighlight {
   text: string
   color: HighlightColor
   createdAt: number
+}
+
+/** Um grifo com a aula e o curso dele, para a lista de destaques. */
+export interface HighlightEntry extends PdfHighlight {
+  lessonTitle: string
+  courseId: number
+  courseTitle: string
 }
 
 export interface NewHighlight {

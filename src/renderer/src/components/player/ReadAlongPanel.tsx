@@ -12,6 +12,9 @@ import { TextArea, TextInput } from '../Field'
 import { useToast } from '../Toast'
 import { MineWordForm, type MinedWord } from './MineWordForm'
 import { ShadowingPanel, type TimedLine } from './ShadowingPanel'
+import { useTranslation } from './useTranslation'
+import { RedoTranslation } from './RedoTranslation'
+import { AI_PROVIDERS } from '@shared/ai'
 
 interface Range {
   from: number
@@ -26,7 +29,7 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
   const queryClient = useQueryClient()
   const toast = useToast()
   const queryKey = ['read-along', lessonId]
-  const data = useQuery({ queryKey, queryFn: () => window.api.lessons.readAlong(lessonId), staleTime: 0 })
+  const { data, translations, translate, progress, running, percent } = useTranslation(lessonId)
   const job = useMediaJobs().find((j) => j.kind === 'transcribe' && j.lessonId === lessonId && (j.status === 'running' || j.status === 'queued'))
   // Idioma do que se ouve nesta aba (transcrição e conferência da fala); o das Configurações vale para o resto.
   const [language, setLanguage] = useState(() => localStorage.getItem('readAlong.language') ?? 'en')
@@ -76,15 +79,6 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
     onError: (error) => toast(errorMessage(error), 'error')
   })
 
-  // As traduções seguem a ordem das frases: mudou o texto, busca de novo.
-  const translationKey = ['read-along-translations', lessonId, data.dataUpdatedAt]
-  const translations = useQuery({ queryKey: translationKey, queryFn: () => window.api.lessons.translations(lessonId), enabled: data.isSuccess, staleTime: 0 })
-  const translate = useMutation({
-    mutationFn: (redo: boolean) => window.api.lessons.translate(lessonId, redo),
-    onSuccess: (list) => queryClient.setQueryData(translationKey, list),
-    onError: (error) => toast(errorMessage(error), 'error')
-  })
-
   // Palavras que a pessoa marcou como novas (e ainda não aprendeu) aparecem sublinhadas.
   const words = useQuery({ queryKey: ['words'], queryFn: () => window.api.words.list(), staleTime: 0 })
   const fresh = useMemo(() => new Set((words.data ?? []).filter((w) => !w.learned).map((w) => wordKey(w.word))), [words.data])
@@ -94,7 +88,15 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
   const [repeat, setRepeat] = useState(false)
   const [hidden, setHidden] = useState(false)
   const [translated, setTranslated] = useState(false)
+  // Voltou à aula no meio de uma tradução: já mostra o que está chegando.
+  if (progress && !translated) setTranslated(true)
   const [mining, setMining] = useState(false)
+  const [redoing, setRedoing] = useState(false)
+  // O que ler junto: o original, os dois ou só o português (vale quando a tradução está ligada).
+  const [view, setView] = useState<'both' | 'pt' | 'original'>(() => {
+    const saved = localStorage.getItem('readAlong.view')
+    return saved === 'pt' || saved === 'original' ? saved : 'both'
+  })
   const [mined, setMined] = useState<MinedWord | null>(null)
   const [dictation, setDictation] = useState(false)
   const [range, setRange] = useState<Range | null>(null)
@@ -204,17 +206,17 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
         <button
           type="button"
           aria-pressed={translated}
-          disabled={translate.isPending}
+          disabled={running}
           onClick={() => {
             setTranslated((v) => !v)
-            if (!translated && translations.data?.some((t) => t === null)) translate.mutate(false)
+            if (!translated && translations.data?.some((t) => t === null)) translate.mutate({ redo: false })
           }}
           className={toggle(translated)}
         >
-          {translate.isPending ? <Loader2 size={13} className="animate-spin" /> : <Languages size={13} />} Tradução por IA
+          {running ? <Loader2 size={13} className="animate-spin" /> : <Languages size={13} />} {running ? `Traduzindo… ${percent}%` : 'Tradução por IA'}
         </button>
-        {translated && !translate.isPending && translations.data?.some((t) => t !== null) && (
-          <button type="button" title="Traduz tudo de novo pela IA" onClick={() => translate.mutate(true)} className={toggle(false)}>
+        {translated && !running && translations.data?.some((t) => t !== null) && (
+          <button type="button" title="Traduz tudo de novo, escolhendo a IA" aria-expanded={redoing} onClick={() => setRedoing((v) => !v)} className={toggle(redoing)}>
             <RefreshCw size={13} /> Refazer tradução
           </button>
         )}
@@ -325,6 +327,52 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
         </p>
       )}
 
+      {translated && translations.data?.some((t) => t !== null) && (
+        <div role="group" aria-label="Idioma do texto" className="mb-2 flex flex-wrap items-center gap-2">
+          {(
+            [
+              ['original', 'Só original'],
+              ['both', 'Os dois'],
+              ['pt', 'Só português']
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={view === value}
+              onClick={() => {
+                localStorage.setItem('readAlong.view', value)
+                setView(value)
+              }}
+              className={toggle(view === value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {redoing && !running && (
+        <RedoTranslation
+          onCancel={() => setRedoing(false)}
+          onRedo={(provider) => {
+            setRedoing(false)
+            translate.mutate({ redo: true, provider })
+          }}
+        />
+      )}
+
+      {running && (
+        <div className="mb-2">
+          <progress aria-label="Andamento da tradução" value={percent} max={100} className="h-1.5 w-full accent-accent" />
+          <p className="text-xs text-muted">
+            {progress ? `Traduzindo com ${AI_PROVIDERS[progress.provider].label}. ` : ''}
+            {progress?.total ? `${progress.done} de ${progress.total} frases. ` : ''}
+            A IA traduz em blocos, então o número avança aos saltos. Pode continuar usando o app.
+          </p>
+        </div>
+      )}
+
       {shadowing && timed.length > 0 ? (
         <>
           <div className="mb-1">{languagePicker}</div>
@@ -374,8 +422,11 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
           {result && (
             <p className="text-sm select-text" role="status">
               <span className="mr-2 font-medium">{result.percent}%</span>
+              <span className="mr-2 text-xs text-muted">
+                {result.words.filter((w) => w.ok).length} de {result.words.length} palavras (maiúsculas não contam)
+              </span>
               {result.words.map((w, i) => (
-                <span key={i} className={w.ok ? '' : 'text-red-400 underline'}>
+                <span key={i} className={w.ok ? 'text-green-400' : 'text-red-400 underline'}>
                   {w.text}{' '}
                 </span>
               ))}
@@ -401,7 +452,9 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
                 i === active ? 'bg-accent-soft text-text' : inRange ? 'bg-surface-2' : 'text-muted'
               }`
               const blur = hidden ? 'blur-sm group-hover:blur-none group-focus-within:blur-none group-focus-visible:blur-none' : ''
-              const below = translated && translation && <span className="mt-0.5 block text-sm opacity-75">{translation}</span>
+              // Só português: a tradução ocupa o lugar do original (que fica enquanto ela não chega).
+              const onlyPt = translated && view === 'pt' && Boolean(translation)
+              const below = translated && view !== 'original' && translation && <span className={onlyPt ? `block ${blur}` : 'mt-0.5 block text-sm opacity-75'}>{translation}</span>
               return (
                 <li key={i}>
                   {mining ? (
@@ -442,14 +495,16 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
                       onClick={(e) => select(i, e.shiftKey)}
                       className={`disabled:opacity-50 enabled:hover:bg-surface-2 ${row}`}
                     >
-                      <span className={blur}>
-                        {line.text.split(' ').map((token, n) => (
-                          <span key={n}>
-                            {n > 0 && ' '}
-                            <span className={mark(token)}>{token}</span>
-                          </span>
-                        ))}
-                      </span>
+                      {!onlyPt && (
+                        <span className={blur}>
+                          {line.text.split(' ').map((token, n) => (
+                            <span key={n}>
+                              {n > 0 && ' '}
+                              <span className={mark(token)}>{token}</span>
+                            </span>
+                          ))}
+                        </span>
+                      )}
                       {below}
                     </button>
                   )}

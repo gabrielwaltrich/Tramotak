@@ -4,7 +4,7 @@ import { insertScannedCourse } from '../../src/main/db/courses'
 import { openDatabase } from '../../src/main/db/database'
 import { saveTranscript } from '../../src/main/db/media'
 import { scanCourse } from '../../src/main/scanner/scan'
-import { TRANSLATE_BATCH, TRANSLATE_CONTEXT } from '../../src/shared/readAlong'
+import { TRANSLATE_BATCH, TRANSLATE_CONTEXT, translationVtt } from '../../src/shared/readAlong'
 import { makeCourse } from '../helpers/fixture'
 
 let cleanup: (() => Promise<void>) | undefined
@@ -33,7 +33,9 @@ describe('tradução da aula', () => {
       return JSON.stringify({ frases, glossario: { overfitting: 'sobreajuste' } })
     }
 
-    await translateLesson(db, id, ask('v1'))
+    const progress: string[] = []
+    await translateLesson(db, id, ask('v1'), false, (done, total) => progress.push(`${done}/${total}`))
+    expect(progress).toEqual(['0/42', '40/42', '42/42'])
     expect(sent).toHaveLength(2)
     expect(sent[0].depois).toHaveLength(2)
     expect(sent[1].antes).toHaveLength(TRANSLATE_CONTEXT)
@@ -52,5 +54,21 @@ describe('tradução da aula', () => {
     const list = await savedTranslations(db, id)
     expect(list[0]).toBe('v3 1')
     expect(list[TRANSLATE_BATCH]).toBe('v1 1')
+  })
+})
+
+describe('legenda da tradução', () => {
+  it('usa os horários das frases e pula as sem horário ou sem tradução', () => {
+    const lines = [
+      { start: 1.5, end: 4 },
+      { start: null, end: null },
+      { start: 3661, end: 3662 },
+      { start: 5, end: 6 }
+    ]
+    expect(translationVtt(lines, ['a < b\n& c', 'sem horário', 'depois de 1 h', null])).toBe(
+      'WEBVTT\n\n00:00:01.500 --> 00:00:04.000\na &lt; b &amp; c\n\n01:01:01.000 --> 01:01:02.000\ndepois de 1 h\n'
+    )
+    expect(translationVtt([{ start: 0, end: 1, text: 'hello' }], ['olá'], true)).toContain('hello\nolá')
+    expect(translationVtt(lines, [])).toBeNull()
   })
 })

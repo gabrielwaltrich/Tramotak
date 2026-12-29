@@ -30,7 +30,9 @@ export function registerNoteIpc(db: Database): void {
       assetPath: input.assetPath ?? null
     })
   )
-  ipcMain.handle(IPC.notesUpdate, (_e, id: number, body: string) => updateNote(db, assertId(id), body))
+  ipcMain.handle(IPC.notesUpdate, (_e, id: number, body: string, timestampSec: unknown) =>
+    updateNote(db, assertId(id), body, undefined, typeof timestampSec === 'number' ? timestampSec : undefined)
+  )
   ipcMain.handle(IPC.notesDelete, (_e, id: number) => deleteNote(db, assertId(id)))
   ipcMain.handle(IPC.notesAll, (_e, courseId: unknown) => listAllNotes(db, optionalId(courseId)))
   ipcMain.handle(IPC.notesToNotebook, (_e, request: SendNotesRequest) =>

@@ -82,22 +82,34 @@ export function registerAiIpc(db: Database): void {
   ipcMain.handle(IPC.aiModels, (_e, provider: unknown) => listModels(clientConfig(db, assertProvider(provider)), AbortSignal.timeout(20_000)))
 
   // "Ler junto": só as frases faladas/escritas da aula vão para a IA.
-  const asker = (): Ask => {
-    const provider = getSettings(db).aiProvider
+  const asker = (provider = getSettings(db).aiProvider): Ask => {
     if (provider === 'none') throw new Error('Escolha um provedor de IA nas Configurações.')
     const config = clientConfig(db, provider)
     return async ({ system, user }) => (await chat(config, { system, messages: [{ role: 'user', content: user }], maxTokens: 8000, json: true })).text
   }
-  let translating: Promise<(string | null)[]> | null = null
+  // Uma tradução por vez; o andamento fica aqui para a tela reencontrar ao voltar para a aula.
+  let translating: { lessonId: number; provider: AiProvider; done: number; total: number; result: Promise<(string | null)[]> } | null = null
   ipcMain.handle(IPC.aiTranslations, (_e, lessonId: unknown) => savedTranslations(db, assertId(lessonId)))
-  ipcMain.handle(IPC.aiTranslate, async (_e, lessonId: unknown, redo: unknown) => {
-    if (translating) throw new Error('Já existe uma tradução em andamento')
-    translating = translateLesson(db, assertId(lessonId), asker(), redo === true)
-    try {
-      return await translating
-    } finally {
-      translating = null
+  ipcMain.handle(IPC.aiTranslationProgress, (_e, lessonId: unknown) =>
+    translating && translating.lessonId === assertId(lessonId) ? { done: translating.done, total: translating.total, provider: translating.provider } : null
+  )
+  ipcMain.handle(IPC.aiTranslate, (_e, lessonId: unknown, redo: unknown, chosen: unknown) => {
+    const id = assertId(lessonId)
+    // Pedir de novo a mesma aula só espera a que já está em andamento.
+    if (translating) {
+      if (translating.lessonId === id) return translating.result
+      throw new Error('Já existe uma tradução em andamento em outra aula. Espere ela terminar.')
     }
+    // Sem escolha na hora, vale a IA das Configurações.
+    const provider = chosen == null ? getSettings(db).aiProvider : assertProvider(chosen)
+    if (provider === 'none') throw new Error('Escolha um provedor de IA nas Configurações.')
+    const ask = asker(provider)
+    const current = { lessonId: id, provider, done: 0, total: 0, result: Promise.resolve<(string | null)[]>([]) }
+    translating = current
+    current.result = translateLesson(db, id, ask, redo === true, (done, total) => Object.assign(current, { done, total })).finally(() => {
+      translating = null
+    })
+    return current.result
   })
   ipcMain.handle(IPC.aiWordMeaning, (_e, word: unknown, sentence: unknown) => wordMeaning(String(word).slice(0, 100), String(sentence).slice(0, 1000), asker()))
 

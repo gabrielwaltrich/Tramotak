@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alignSentences, bareWord, checkDictation, parseJsonObject, sentenceAround, parseLrc, shadowSeconds, splitVerses, currentLine, segmentsToLines, splitSentences } from '../../src/shared/readAlong'
+import { alignSentences, bareWord, checkDictation, parseJsonObject, sentenceAround, parseLrc, splitVerses, currentLine, segmentsToLines, splitSentences } from '../../src/shared/readAlong'
 
 const spoken = [
   { start: 0, end: 2, text: 'the day of the dead' },
@@ -83,8 +83,6 @@ describe('ler junto', () => {
     ])
     expect(splitVerses('[Verso 1]\nwalking down the road\nnothing in my hand\nlooking for the sun\nacross the land')).toHaveLength(4)
     expect(splitVerses('One sentence here.\nAnother one here.\nA third one.\nAnd a fourth.')).toBeNull()
-    expect(shadowSeconds({ start: 0, end: 0.5 })).toBe(2.5)
-    expect(shadowSeconds({ start: 2, end: 6 }, 0.8)).toBe(7.5)
   })
 
   it('sem pontuação (música), cada trecho vira um verso', () => {
@@ -96,5 +94,12 @@ describe('ler junto', () => {
     const result = checkDictation("I'm curious about this holiday.", 'im curious this holidays')
     expect(result.words.map((w) => w.ok)).toEqual([true, true, false, true, false])
     expect(result.percent).toBe(60)
+  })
+})
+
+describe('ditado', () => {
+  it('não diferencia maiúsculas de minúsculas', () => {
+    expect(checkDictation('Our community.', 'OUR COMMUNITY').percent).toBe(100)
+    expect(checkDictation('our community', 'Our Community').percent).toBe(100)
   })
 })

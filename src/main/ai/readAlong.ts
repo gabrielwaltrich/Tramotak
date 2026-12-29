@@ -23,12 +23,13 @@ const glossaryKey = (lessonId: number) => `translationGlossary.${lessonId}`
  * Traduz as frases que faltam (ou todas, com `redo`), guardando a cada lote: um erro no meio não perde o que já veio
  * nem apaga a tradução anterior.
  */
-export async function translateLesson(db: Database, lessonId: number, ask: Ask, redo = false): Promise<(string | null)[]> {
+export async function translateLesson(db: Database, lessonId: number, ask: Ask, redo = false, onProgress: (done: number, total: number) => void = () => {}): Promise<(string | null)[]> {
   const { lines } = await getReadAlong(db, lessonId)
   const cache = saved(db, lessonId)
   const texts = [...new Set(lines.map((l) => l.text))]
   const missing = redo ? texts : texts.filter((text) => !cache.has(text))
   const glossary = new Map(Object.entries((redo ? {} : (getInternal(db, glossaryKey(lessonId)) ?? {})) as Record<string, string>))
+  onProgress(0, missing.length)
   for (let i = 0; i < missing.length; i += TRANSLATE_BATCH) {
     const batch = missing.slice(i, i + TRANSLATE_BATCH)
     const first = texts.indexOf(batch[0])
@@ -51,6 +52,7 @@ export async function translateLesson(db: Database, lessonId: number, ask: Ask, 
     }
     setInternal(db, key(lessonId), Object.fromEntries(cache))
     setInternal(db, glossaryKey(lessonId), Object.fromEntries(glossary))
+    onProgress(i + batch.length, missing.length)
   }
   return lines.map((l) => cache.get(l.text) ?? null)
 }

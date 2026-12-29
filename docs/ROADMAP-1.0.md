@@ -110,6 +110,7 @@ Prioridades revistas em 17/10/2026, depois do levantamento de apps parecidos e d
 - 🚧 Beta: **v0.9.0 publicada como pré-lançamento**; falta o uso real em Windows e Linux e os relatos.
 - 🚧 **v0.10.0 (beta):** áudio como aula e estudo de idiomas (Ler junto, shadowing, tradução, vocabulário).
 - 🚧 **v0.10.1 (beta):** tradução por IA com contexto, glossário por aula e "Refazer tradução".
+- 🚧 **v0.10.2 (beta):** legenda em português, destaques do PDF e ajustes dos testes do dono.
 
 ## 1.0.0 ⬜
 - Correções do beta.

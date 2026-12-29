@@ -11,6 +11,7 @@ import { TextArea } from '../Field'
 import { useToast } from '../Toast'
 import { CardFromNoteDialog } from '../flashcards/CardFromNoteDialog'
 import { SendToNotebookDialog } from '../notes/SendToNotebookDialog'
+import { editedTime, NoteTimeField } from '../notes/NoteTimeField'
 import { RichText } from '../RichText'
 
 function isTyping(target: EventTarget | null): boolean {
@@ -58,15 +59,19 @@ function NoteItem({ note, onSeek, onOpenPage, lessonId, onMakeCard, onSend }: {
 }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(note.body)
+  const [time, setTime] = useState('')
+  const newTime = editedTime(time, note.timestampSec)
   const [confirming, setConfirming] = useState(false)
   const queryClient = useQueryClient()
   const toast = useToast()
   const key = queryKeys.notes(lessonId)
 
   const update = useMutation({
-    mutationFn: () => window.api.notes.update(note.id, draft),
+    mutationFn: () => window.api.notes.update(note.id, draft, newTime ?? undefined),
     onSuccess: (saved) => {
       queryClient.setQueryData<Note[]>(key, (list) => list?.map((n) => (n.id === saved.id ? saved : n)))
+      // Mudar o horário pode mudar a ordem, que vem do banco.
+      void queryClient.invalidateQueries({ queryKey: key })
       setEditing(false)
     },
     onError: (error) => toast(errorMessage(error), 'error')
@@ -95,7 +100,7 @@ function NoteItem({ note, onSeek, onOpenPage, lessonId, onMakeCard, onSend }: {
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
-                if (isSubmit(e)) update.mutate()
+                if (isSubmit(e) && newTime !== null) update.mutate()
                 if (e.key === 'Escape') {
                   e.stopPropagation()
                   setEditing(false)
@@ -105,11 +110,12 @@ function NoteItem({ note, onSeek, onOpenPage, lessonId, onMakeCard, onSend }: {
               autoFocus
               aria-label="Editar anotação"
             />
+            {note.timestampSec !== null && <NoteTimeField value={time} onChange={setTime} invalid={newTime === null} />}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => (setEditing(false), setDraft(note.body))}>
                 Cancelar
               </Button>
-              <Button onClick={() => update.mutate()} disabled={!draft.trim() || update.isPending}>
+              <Button onClick={() => update.mutate()} disabled={!draft.trim() || newTime === null || update.isPending}>
                 Salvar
               </Button>
             </div>
@@ -141,7 +147,13 @@ function NoteItem({ note, onSeek, onOpenPage, lessonId, onMakeCard, onSend }: {
             <button type="button" onClick={() => onSend(note)} aria-label="Enviar para caderno" title="Enviar para caderno" className="grid size-7 place-items-center rounded text-muted hover:bg-surface hover:text-text">
               <NotebookPen size={14} />
             </button>
-            <button type="button" onClick={() => setEditing(true)} aria-label="Editar anotação" className="grid size-7 place-items-center rounded text-muted hover:bg-surface hover:text-text">
+            <button
+              type="button"
+              onClick={() => {
+                setTime(note.timestampSec === null ? '' : formatClock(note.timestampSec))
+                setEditing(true)
+              }}
+              aria-label="Editar anotação" className="grid size-7 place-items-center rounded text-muted hover:bg-surface hover:text-text">
               <Pencil size={14} />
             </button>
             <button type="button" onClick={() => setConfirming(true)} aria-label="Excluir anotação" className="grid size-7 place-items-center rounded text-muted hover:bg-surface hover:text-red-400">

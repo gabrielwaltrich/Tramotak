@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Highlighter, Loader2, MoveHorizontal, NotebookPen, Search, Trash2, ZoomIn, ZoomOut, BookA } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Highlighter, Loader2, MoveHorizontal, NotebookPen, Search, Trash2, ZoomIn, ZoomOut, BookA, Palette } from 'lucide-react'
 import { bareWord, sentenceAround } from '@shared/readAlong'
 import { MineWordForm } from '../player/MineWordForm'
-import { HIGHLIGHT_COLORS, mergeRects, type HighlightColor, type PdfHighlight, type PdfRect, type PdfRef } from '@shared/pdf'
+import { HIGHLIGHT_COLORS, mergeRects, noteComment, quoteBlock, type HighlightColor, type PdfHighlight, type PdfRect, type PdfRef } from '@shared/pdf'
 import { errorMessage, queryKeys } from '../../lib/api'
 import { nextZoom, openPdf, PDF_TO_CSS, searchable } from '../../lib/pdf'
 import { useToast } from '../Toast'
 import { PdfPage } from './PdfPage'
+import { ColorPicker } from './ColorPicker'
 
 /** O que a página de fora pode pedir ao leitor (ir para uma página a partir de uma anotação ou da conversa). */
 export interface PdfController {
@@ -80,6 +81,8 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
   const [hits, setHits] = useState<number[] | null>(null)
   const [popover, setPopover] = useState<Popover | null>(null)
   const [noteText, setNoteText] = useState('')
+  const [custom, setCustom] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const pageTexts = useRef<Map<number, string>>(new Map())
   const reachedEnd = useRef(false)
   const anchor = useRef<{ page: number; offset: number } | null>(null)
@@ -88,6 +91,13 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
     queryKey: highlightsKey(pdfRef),
     queryFn: () => window.api.pdf.highlights(pdfRef.lessonId, pdfRef.assetPath)
   })
+  const notes = useQuery({ queryKey: queryKeys.notes(pdfRef.lessonId), queryFn: () => window.api.notes.list(pdfRef.lessonId) })
+  /** Anotações já feitas sobre um trecho desta página. */
+  const notesOn = (page: number, quote: string) =>
+    (notes.data ?? []).flatMap((n) => {
+      const comment = n.page === page && n.assetPath === pdfRef.assetPath ? noteComment(n.body, quote) : null
+      return comment === null ? [] : [{ id: n.id, comment }]
+    })
   const byPage = useMemo(() => {
     const map = new Map<number, PdfHighlight[]>()
     for (const h of highlights.data ?? []) map.set(h.page, [...(map.get(h.page) ?? []), h])
@@ -266,23 +276,55 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
     }
   }
 
+  /** Abre a caixa de anotação; se o trecho já tem uma, abre para editar (não cria outra igual). */
+  const openNote = (page: number, quote: string, highlight: { rects: PdfRect[] } | null, x: number, y: number) => {
+    setNoteText(notesOn(page, quote).map((n) => n.comment).filter(Boolean).join('\n\n'))
+    setDeleting(false)
+    setPopover({ kind: 'note', page, quote, highlight, x, y })
+  }
+
+  const closeNote = async (message: string) => {
+    window.getSelection()?.removeAllRanges()
+    setPopover(null)
+    setNoteText('')
+    await Promise.all([refreshHighlights(), queryClient.invalidateQueries({ queryKey: ['notes'] }), queryClient.invalidateQueries({ queryKey: queryKeys.notes(pdfRef.lessonId) })])
+    toast(message)
+  }
+
   const saveNote = async () => {
     if (popover?.kind !== 'note') return
-    const comment = noteText.trim()
-    const quote = popover.quote ? `> ${popover.quote.replace(/\n/g, '\n> ')}` : ''
-    const body = [quote, comment].filter(Boolean).join('\n\n')
+    const [first, ...repeated] = notesOn(popover.page, popover.quote)
+    const body = [quoteBlock(popover.quote), noteText.trim()].filter(Boolean).join('\n\n')
     if (!body) return
     try {
-      if (popover.highlight) await window.api.pdf.createHighlight({ ...pdfRef, page: popover.page, rects: popover.highlight.rects, text: popover.quote, color: 'yellow' })
-      await window.api.notes.create({ lessonId: pdfRef.lessonId, timestampSec: null, page: popover.page, assetPath: pdfRef.assetPath, body })
-      window.getSelection()?.removeAllRanges()
-      setPopover(null)
-      setNoteText('')
-      await Promise.all([refreshHighlights(), queryClient.invalidateQueries({ queryKey: queryKeys.notes(pdfRef.lessonId) })])
-      toast(`Anotação salva na página ${popover.page}`)
+      // Só grifa se o trecho ainda não estiver grifado.
+      const marked = (byPage.get(popover.page) ?? []).some((h) => h.text === popover.quote)
+      if (popover.highlight && !marked) await window.api.pdf.createHighlight({ ...pdfRef, page: popover.page, rects: popover.highlight.rects, text: popover.quote, color: 'yellow' })
+      if (first) {
+        await window.api.notes.update(first.id, body)
+        // O texto das repetidas já veio junto para a caixa.
+        for (const n of repeated) await window.api.notes.delete(n.id)
+      } else await window.api.notes.create({ lessonId: pdfRef.lessonId, timestampSec: null, page: popover.page, assetPath: pdfRef.assetPath, body })
+      await closeNote(`Anotação salva na página ${popover.page}`)
     } catch (error) {
       toast(errorMessage(error), 'error')
     }
+  }
+
+  const deleteNotes = async () => {
+    if (popover?.kind !== 'note') return
+    try {
+      for (const n of notesOn(popover.page, popover.quote)) await window.api.notes.delete(n.id)
+      await closeNote('Anotação excluída')
+    } catch (error) {
+      toast(errorMessage(error), 'error')
+    }
+  }
+
+  const recolor = async (id: number, color: HighlightColor) => {
+    await window.api.pdf.setHighlightColor(id, color).catch((e) => toast(errorMessage(e), 'error'))
+    setPopover(null)
+    void refreshHighlights()
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -423,9 +465,10 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
             className="absolute z-20 rounded-lg border border-border bg-surface p-1.5 text-sm text-text shadow-xl"
             style={{ left: popover.x, top: popover.y + 8 }}
             // Os botões não podem tirar a seleção do texto; no campo da anotação, o clique precisa focar.
-            onMouseDown={(e) => popover.kind !== 'note' && popover.kind !== 'meaning' && e.preventDefault()}
+            onMouseDown={(e) => popover.kind !== 'note' && popover.kind !== 'meaning' && (e.target as HTMLElement).tagName !== 'INPUT' && e.preventDefault()}
           >
             {popover.kind === 'selection' && (
+              <div>
               <div className="flex items-center gap-1">
                 <Highlighter size={14} className="mx-1 text-muted" />
                 {HIGHLIGHT_COLORS.map((c) => (
@@ -441,10 +484,13 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
                     style={{ background: c.swatch }}
                   />
                 ))}
+                <button type="button" onClick={() => setCustom((v) => !v)} aria-label="Outra cor" title="Outra cor" aria-pressed={custom} className="grid size-6 place-items-center rounded-full text-muted hover:text-text">
+                  <Palette size={14} />
+                </button>
                 <span className="mx-1 h-5 w-px bg-border" />
                 <button
                   type="button"
-                  onClick={() => setPopover({ kind: 'note', page: popover.page, quote: popover.text, highlight: { rects: popover.rects }, x: popover.x, y: popover.y })}
+                  onClick={() => openNote(popover.page, popover.text, { rects: popover.rects }, popover.x, popover.y)}
                   className="inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-surface-2"
                 >
                   <NotebookPen size={14} /> Anotar
@@ -470,6 +516,15 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
                   <Copy size={14} /> Copiar
                 </button>
               </div>
+              {custom && (
+                <ColorPicker
+                  onPick={(color) => {
+                    void addHighlight(popover.page, popover.rects, popover.text, color)
+                    setPopover(null)
+                  }}
+                />
+              )}
+              </div>
             )}
 
             {popover.kind === 'meaning' && (
@@ -478,48 +533,57 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
                   key={`${popover.word}:${popover.sentence}`}
                   mined={{ word: popover.word, sentence: popover.sentence, translation: null, timestampSec: null }}
                   lessonId={pdfRef.lessonId}
-                  autoSuggest
                   onClose={() => setPopover(null)}
                 />
               </div>
             )}
 
             {popover.kind === 'highlight' && (
-              <div className="flex items-center gap-1">
-                {HIGHLIGHT_COLORS.map((c) => (
+              <div>
+                <div className="flex items-center gap-1">
+                  {HIGHLIGHT_COLORS.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => void recolor(popover.highlight.id, c.id)}
+                      aria-label={`Mudar para ${c.label.toLowerCase()}`}
+                      aria-pressed={popover.highlight.color === c.id}
+                      className={`size-6 rounded-full border ${popover.highlight.color === c.id ? 'border-text' : 'border-border'}`}
+                      style={{ background: c.swatch }}
+                    />
+                  ))}
+                  <button type="button" onClick={() => setCustom((v) => !v)} aria-label="Outra cor" title="Outra cor" aria-pressed={custom} className="grid size-6 place-items-center rounded-full text-muted hover:text-text">
+                    <Palette size={14} />
+                  </button>
+                  <span className="mx-1 h-5 w-px bg-border" />
                   <button
-                    key={c.id}
+                    type="button"
+                    onClick={() => openNote(popover.highlight.page, popover.highlight.text, null, popover.x, popover.y)}
+                    className="inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-surface-2"
+                  >
+                    <NotebookPen size={14} /> {notesOn(popover.highlight.page, popover.highlight.text).length ? 'Editar anotação' : 'Anotar'}
+                  </button>
+                  <button
                     type="button"
                     onClick={async () => {
-                      await window.api.pdf.setHighlightColor(popover.highlight.id, c.id).catch((e) => toast(errorMessage(e), 'error'))
+                      await window.api.pdf.deleteHighlight(popover.highlight.id).catch((e) => toast(errorMessage(e), 'error'))
                       setPopover(null)
                       void refreshHighlights()
                     }}
-                    aria-label={`Mudar para ${c.label.toLowerCase()}`}
-                    aria-pressed={popover.highlight.color === c.id}
-                    className={`size-6 rounded-full border ${popover.highlight.color === c.id ? 'border-text' : 'border-border'}`}
-                    style={{ background: c.swatch }}
-                  />
-                ))}
-                <span className="mx-1 h-5 w-px bg-border" />
-                <button
-                  type="button"
-                  onClick={() => setPopover({ kind: 'note', page: popover.highlight.page, quote: popover.highlight.text, highlight: null, x: popover.x, y: popover.y })}
-                  className="inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-surface-2"
-                >
-                  <NotebookPen size={14} /> Anotar
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await window.api.pdf.deleteHighlight(popover.highlight.id).catch((e) => toast(errorMessage(e), 'error'))
-                    setPopover(null)
-                    void refreshHighlights()
-                  }}
-                  className="inline-flex items-center gap-1 rounded px-2 py-1 text-red-400 hover:bg-red-500/10"
-                >
-                  <Trash2 size={14} /> Remover grifo
-                </button>
+                    className="inline-flex items-center gap-1 rounded px-2 py-1 text-red-400 hover:bg-red-500/10"
+                  >
+                    <Trash2 size={14} /> Remover grifo
+                  </button>
+                </div>
+                {custom && <ColorPicker onPick={(color) => void recolor(popover.highlight.id, color)} />}
+                {notesOn(popover.highlight.page, popover.highlight.text).map(
+                  (n) =>
+                    n.comment && (
+                      <p key={n.id} className="mt-1.5 max-w-80 border-t border-border px-1 pt-1.5 text-xs whitespace-pre-wrap text-muted">
+                        {n.comment}
+                      </p>
+                    )
+                )}
               </div>
             )}
 
@@ -540,6 +604,11 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
                   className="w-full resize-y rounded-md border border-border bg-bg px-2 py-1.5 text-sm"
                 />
                 <div className="flex justify-end gap-2">
+                  {notesOn(popover.page, popover.quote).length > 0 && (
+                    <button type="button" onClick={() => (deleting ? void deleteNotes() : setDeleting(true))} className="mr-auto rounded-md px-2 py-1 text-red-400 hover:bg-red-500/10">
+                      {deleting ? 'Confirmar exclusão' : 'Excluir anotação'}
+                    </button>
+                  )}
                   <button type="button" onClick={() => setPopover(null)} className="rounded-md px-3 py-1 text-muted hover:text-text">
                     Cancelar
                   </button>

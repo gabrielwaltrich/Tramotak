@@ -1,4 +1,4 @@
-import { isHighlightColor, isPdfPath, MAX_HIGHLIGHT_TEXT, mergeRects, normalizeRects, type HighlightColor, type NewHighlight, type PdfHighlight } from '@shared/pdf'
+import { isHighlightColor, isPdfPath, MAX_HIGHLIGHT_TEXT, mergeRects, normalizeRects, type HighlightColor, type HighlightEntry, type NewHighlight, type PdfHighlight } from '@shared/pdf'
 import type { Database } from './database'
 
 interface Row {
@@ -46,6 +46,19 @@ export function listHighlights(db: Database, lessonId: number, assetPath: string
     .prepare(`SELECT ${COLUMNS} FROM pdf_highlights WHERE lesson_id = ? AND asset_path IS ? ORDER BY page, id`)
     .all(lessonId, assetPath) as unknown as Row[]
   return rows.map(toHighlight)
+}
+
+/** Todos os trechos grifados, os mais recentes primeiro. */
+export function listAllHighlights(db: Database): HighlightEntry[] {
+  const rows = db
+    .prepare(
+      `SELECT h.id, h.lesson_id AS lessonId, h.asset_path AS assetPath, h.page, h.rects_json AS rects, h.text, h.color, h.created_at AS createdAt,
+              l.title AS lessonTitle, c.id AS courseId, c.title AS courseTitle
+         FROM pdf_highlights h JOIN lessons l ON l.id = h.lesson_id JOIN courses c ON c.id = l.course_id
+        ORDER BY h.created_at DESC, h.id DESC`
+    )
+    .all() as unknown as (Row & { lessonTitle: string; courseId: number; courseTitle: string })[]
+  return rows.map((row) => ({ ...toHighlight(row), lessonTitle: row.lessonTitle, courseId: row.courseId, courseTitle: row.courseTitle }))
 }
 
 export function createHighlight(db: Database, input: NewHighlight, now = Math.floor(Date.now() / 1000)): PdfHighlight {

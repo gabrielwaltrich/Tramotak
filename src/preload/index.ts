@@ -111,6 +111,7 @@ const api: TramotakApi = {
   pdf: {
     highlights: (lessonId, assetPath) => ipcRenderer.invoke(IPC.pdfHighlights, lessonId, assetPath),
     createHighlight: (input) => ipcRenderer.invoke(IPC.pdfHighlightCreate, input),
+    allHighlights: () => ipcRenderer.invoke(IPC.pdfAllHighlights),
     setHighlightColor: (id, color) => ipcRenderer.invoke(IPC.pdfHighlightColor, id, color),
     deleteHighlight: (id) => ipcRenderer.invoke(IPC.pdfHighlightDelete, id)
   },
@@ -320,7 +321,8 @@ const api: TramotakApi = {
     setPastedText: (id, text) => ipcRenderer.invoke(IPC.lessonsSetPastedText, id, text),
     setPastedTranslation: (id, text) => ipcRenderer.invoke(IPC.lessonsSetPastedTranslation, id, text),
     translations: (id) => ipcRenderer.invoke(IPC.aiTranslations, id),
-    translate: (id, redo) => ipcRenderer.invoke(IPC.aiTranslate, id, redo),
+    translate: (id, redo, provider) => ipcRenderer.invoke(IPC.aiTranslate, id, redo, provider),
+    translationProgress: (id) => ipcRenderer.invoke(IPC.aiTranslationProgress, id),
     wordMeaning: (word, sentence) => ipcRenderer.invoke(IPC.aiWordMeaning, word, sentence)
   },
   words: {
@@ -366,7 +368,7 @@ const api: TramotakApi = {
   notes: {
     list: (lessonId) => ipcRenderer.invoke(IPC.notesList, lessonId),
     create: (input) => ipcRenderer.invoke(IPC.notesCreate, input),
-    update: (id, body) => ipcRenderer.invoke(IPC.notesUpdate, id, body),
+    update: (id, body, timestampSec) => ipcRenderer.invoke(IPC.notesUpdate, id, body, timestampSec),
     delete: (id) => ipcRenderer.invoke(IPC.notesDelete, id),
     all: (courseId) => ipcRenderer.invoke(IPC.notesAll, courseId ?? null),
     toNotebook: (request) => ipcRenderer.invoke(IPC.notesToNotebook, request),

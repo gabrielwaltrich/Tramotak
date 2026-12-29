@@ -14,6 +14,8 @@ import { RichText } from '../components/RichText'
 import { useToast } from '../components/Toast'
 import { SendToNotebookDialog } from '../components/notes/SendToNotebookDialog'
 import { CardFromNoteDialog } from '../components/flashcards/CardFromNoteDialog'
+import { editedTime, NoteTimeField } from '../components/notes/NoteTimeField'
+import { HighlightsList } from '../components/notes/HighlightsList'
 
 type Sort = 'course' | 'recent'
 
@@ -23,6 +25,7 @@ const lessonUrl = (n: Pick<NoteEntry, 'lessonId' | 'timestampSec' | 'page' | 'as
 export function NotesPage() {
   const [params, setParams] = useSearchParams()
   const courseFilter = Number(params.get('course')) || null
+  const view = params.get('view') === 'destaques' ? 'destaques' : 'notes'
   const [text, setText] = useState('')
   const [sort, setSort] = useState<Sort>('course')
   const [selected, setSelected] = useState<Set<number>>(new Set())
@@ -73,7 +76,7 @@ export function NotesPage() {
         title="Anotações"
         subtitle="Tudo o que você anotou nas aulas, num lugar só"
         actions={
-          all.length > 0 && (
+          view === 'notes' && all.length > 0 && (
             <>
               <Button variant="ghost" onClick={() => exportMd.mutate(target)} disabled={target.length === 0} title={`Exportar ${scope} em Markdown`}>
                 <Download size={16} /> Exportar
@@ -86,7 +89,21 @@ export function NotesPage() {
         }
       />
 
-      {notes.isPending ? (
+      <div className="mb-4">
+        <Segmented
+          label="Mostrar"
+          value={view}
+          onChange={(v) => setParams(v === 'destaques' ? { view: v } : {})}
+          options={[
+            { value: 'notes', label: 'Anotações' },
+            { value: 'destaques', label: 'Destaques' }
+          ]}
+        />
+      </div>
+
+      {view === 'destaques' ? (
+        <HighlightsList />
+      ) : notes.isPending ? (
         <div className="grid place-items-center py-20 text-muted">
           <Loader2 className="animate-spin" />
         </div>
@@ -236,13 +253,15 @@ function NoteRow({ note, checked, onToggle, onMakeCard, context = false }: {
 }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(note.body)
+  const [time, setTime] = useState('')
+  const newTime = editedTime(time, note.timestampSec)
   const [confirming, setConfirming] = useState(false)
   const queryClient = useQueryClient()
   const toast = useToast()
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.notes(note.lessonId).slice(0, 1) })
 
   const update = useMutation({
-    mutationFn: () => window.api.notes.update(note.id, draft),
+    mutationFn: () => window.api.notes.update(note.id, draft, newTime ?? undefined),
     onSuccess: async () => {
       await refresh()
       setEditing(false)
@@ -301,7 +320,7 @@ function NoteRow({ note, checked, onToggle, onMakeCard, context = false }: {
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && draft.trim()) update.mutate()
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && draft.trim() && newTime !== null) update.mutate()
                 if (e.key === 'Escape') {
                   e.stopPropagation()
                   setEditing(false)
@@ -311,11 +330,12 @@ function NoteRow({ note, checked, onToggle, onMakeCard, context = false }: {
               autoFocus
               aria-label="Editar anotação"
             />
+            {note.timestampSec !== null && <NoteTimeField value={time} onChange={setTime} invalid={newTime === null} />}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => (setEditing(false), setDraft(note.body))}>
                 Cancelar
               </Button>
-              <Button onClick={() => update.mutate()} disabled={!draft.trim() || update.isPending}>
+              <Button onClick={() => update.mutate()} disabled={!draft.trim() || newTime === null || update.isPending}>
                 Salvar
               </Button>
             </div>
@@ -340,7 +360,13 @@ function NoteRow({ note, checked, onToggle, onMakeCard, context = false }: {
             <button type="button" onClick={() => onMakeCard(note)} aria-label="Criar flashcard" title="Criar flashcard" className="grid size-7 place-items-center rounded text-muted hover:bg-surface-2 hover:text-text">
               <Layers size={14} />
             </button>
-            <button type="button" onClick={() => setEditing(true)} aria-label="Editar anotação" title="Editar" className="grid size-7 place-items-center rounded text-muted hover:bg-surface-2 hover:text-text">
+            <button
+              type="button"
+              onClick={() => {
+                setTime(note.timestampSec === null ? '' : formatClock(note.timestampSec))
+                setEditing(true)
+              }}
+              aria-label="Editar anotação" title="Editar" className="grid size-7 place-items-center rounded text-muted hover:bg-surface-2 hover:text-text">
               <Pencil size={14} />
             </button>
             <button type="button" onClick={() => setConfirming(true)} aria-label="Excluir anotação" title="Excluir" className="grid size-7 place-items-center rounded text-muted hover:bg-surface-2 hover:text-red-400">

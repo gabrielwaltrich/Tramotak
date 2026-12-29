@@ -516,5 +516,11 @@ export const MIGRATIONS: string[] = [
     learned       INTEGER NOT NULL DEFAULT 0,
     created_at    INTEGER NOT NULL DEFAULT (unixepoch())
   );
+  `,
+  /* 22 — cursos importados antes da 0.10.0 tinham o áudio como documento ("abra no aplicativo do sistema"): vira aula
+     que toca no player, como nas importações novas. */ `
+  UPDATE lessons SET kind = 'video'
+   WHERE kind = 'document' AND (rel_path LIKE '%.mp3' OR rel_path LIKE '%.m4a' OR rel_path LIKE '%.wav' OR rel_path LIKE '%.ogg'
+      OR rel_path LIKE '%.opus' OR rel_path LIKE '%.flac' OR rel_path LIKE '%.aac');
   `
 ]

@@ -44,6 +44,10 @@ describe('anotações', () => {
   it('edita o texto e atualiza a data de edição', () => {
     const note = createNote(db, { lessonId, timestampSec: 5, body: 'antes' }, 1000)
     expect(updateNote(db, note.id, 'depois', 2000)).toMatchObject({ body: 'depois', createdAt: 1000, updatedAt: 2000, timestampSec: 5 })
+    // Corrigir o horário; sem horário novo, fica o que estava.
+    expect(updateNote(db, note.id, 'depois', 2000, 1027).timestampSec).toBe(1027)
+    expect(updateNote(db, note.id, 'depois', 2000).timestampSec).toBe(1027)
+    expect(() => updateNote(db, note.id, 'depois', 2000, -1)).toThrow('Horário inválido')
   })
 
   it('exclui', () => {

@@ -213,6 +213,20 @@ export function checkDictation(expected: string, typed: string): { words: { text
 /** Frases por pedido de tradução: cabe na resposta de qualquer modelo. */
 export const TRANSLATE_BATCH = 40
 
+const vttTime = (sec: number) => new Date(Math.max(0, Math.round(sec * 1000))).toISOString().slice(11, 23)
+
+/** Legenda WebVTT com a tradução (e, se pedido, o original acima) de cada frase que já tem horário; `null` se nenhuma tiver. */
+export function translationVtt(lines: { start: number | null; end: number | null; text?: string }[], translations: (string | null)[], withOriginal = false): string | null {
+  const cues = lines.flatMap((line, i) => {
+    const text = translations[i]?.replace(/\s+/g, ' ').trim()
+    if (!text || line.start === null || line.end === null) return []
+    const safe = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    const original = withOriginal && line.text ? `${safe(line.text.replace(/\s+/g, ' '))}\n` : ''
+    return [`${vttTime(line.start)} --> ${vttTime(line.end)}\n${original}${safe(text)}`]
+  })
+  return cues.length ? `WEBVTT\n\n${cues.join('\n\n')}\n` : null
+}
+
 /** Frases vizinhas enviadas junto, para a tradução ler como um texto e não como frases soltas. */
 export const TRANSLATE_CONTEXT = 6
 /** Teto do glossário: os termos mais antigos (os primeiros da aula, em geral os centrais) ficam. */
@@ -250,7 +264,7 @@ export function translationPrompt(lines: string[], context: TranslationContext =
 export function meaningPrompt(word: string, sentence: string): { system: string; user: string } {
   return {
     system:
-      'Você ajuda um estudante brasileiro a aprender vocabulário. Recebe uma palavra e a frase em que ela apareceu. Devolva só um JSON {"meaning": "..."} com o significado da palavra NESSA frase, em português do Brasil, curto (no máximo 12 palavras). Se ela fizer parte de uma expressão na frase, diga a expressão e o sentido dela.',
+      'Você ajuda um estudante brasileiro a aprender vocabulário. Recebe uma palavra e a frase em que ela apareceu. Devolva só um JSON {"meaning": "..."} com a tradução da palavra para o português do Brasil, no sentido que ela tem NESSA frase, curta (no máximo 12 palavras). Se ela fizer parte de uma expressão na frase, diga a expressão e o sentido dela.',
     user: JSON.stringify({ word, sentence })
   }
 }
@@ -312,6 +326,3 @@ export function parseLrc(text: string): ReadAlongLine[] {
   // Linha vazia marca o fim do verso anterior (trecho só instrumental).
   return stamps.flatMap((s, i) => (s.text ? [{ text: s.text, start: s.start, end: stamps[i + 1]?.start ?? s.start + 5 }] : []))
 }
-
-/** Tempo para repetir uma frase no shadowing: o dela, com folga. */
-export const shadowSeconds = (line: { start: number; end: number }, rate = 1): number => Math.round(Math.max(2.5, ((line.end - line.start) / rate) * 1.3 + 1) * 10) / 10
