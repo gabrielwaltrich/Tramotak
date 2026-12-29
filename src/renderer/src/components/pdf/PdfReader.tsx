@@ -242,6 +242,26 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
     return { x: Math.max(el.scrollLeft + 8, Math.min(x, el.scrollLeft + el.clientWidth - 348)), y: clientY - box.top + el.scrollTop }
   }
 
+  // O menu sempre nasce inteiro dentro da parte visível: cortado, rolar para alcançá-lo o fecharia. O tamanho
+  // muda depois de abrir (cores, tradução que chega), por isso o ResizeObserver.
+  const popoverRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const node = popoverRef.current
+    const el = scrollRef.current
+    if (!popover || !node || !el) return
+    const place = () => {
+      const box = el.getBoundingClientRect()
+      const bottom = Math.min(box.bottom, window.innerHeight) - box.top + el.scrollTop
+      const right = Math.min(box.right, window.innerWidth) - box.left + el.scrollLeft
+      node.style.top = `${Math.max(el.scrollTop + 4, Math.min(popover.y + 8, bottom - node.offsetHeight - 8))}px`
+      node.style.left = `${Math.max(el.scrollLeft + 4, Math.min(popover.x, right - node.offsetWidth - 8))}px`
+    }
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [popover])
+
   const onMouseUp = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest('[data-popover]')) return
     const selection = window.getSelection()
@@ -463,6 +483,7 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
 
         {popover && (
           <div
+            ref={popoverRef}
             data-popover
             className="absolute z-20 rounded-lg border border-border bg-surface p-1.5 text-sm text-text shadow-xl"
             style={{ left: popover.x, top: popover.y + 8 }}
