@@ -1407,6 +1407,21 @@ test('Início: capa personalizada no curso e exclusão pelo menu', async () => {
   }
 })
 
+test('favoritos no Início e ordem própria dos cursos', async () => {
+  const { app, page } = await launch()
+    await page.getByRole('link', { name: 'Meus Cursos' }).click()
+    const star = page.getByRole('button', { name: /^Favoritar / }).first()
+    await star.click()
+    await expect(star).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: /^Mover / }).first().press('ArrowRight')
+    await page.getByRole('link', { name: 'Início' }).click()
+    await expect(page.getByRole('region', { name: 'Favoritos' }).getByRole('article')).toHaveCount(1)
+    // Deixa como estava para os testes seguintes.
+    await page.getByRole('region', { name: 'Favoritos' }).getByRole('button', { name: /^Favoritar / }).click()
+    await expect(page.getByRole('region', { name: 'Favoritos' })).toHaveCount(0)
+  await app.close()
+})
+
 test('exportar para o Anki: .apkg pela tela, texto com cabeçalhos, e o pacote volta pelo importador', async () => {
   const { page, app } = await launch()
   const apkg = join(workdir, 'export.apkg')

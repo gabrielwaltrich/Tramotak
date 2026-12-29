@@ -108,6 +108,8 @@ export const IPC = {
   preview: 'scanner:preview',
   coursesImport: 'courses:import',
   coursesList: 'courses:list',
+  coursesSetFavorite: 'courses:setFavorite',
+  coursesSetOrder: 'courses:setOrder',
   coursesGet: 'courses:get',
   coursesUpdate: 'courses:update',
   coursesDelete: 'courses:delete',
@@ -743,6 +745,9 @@ export interface TramotakApi {
   courses: {
     import(input: ImportRequest): Promise<number>
     list(): Promise<CourseSummary[]>
+    setFavorite(id: number, value: boolean): Promise<void>
+    /** Ordem escolhida arrastando os cursos. */
+    setOrder(ids: number[]): Promise<void>
     get(id: number): Promise<CourseDetail>
     update(id: number, patch: { title: string; description: string }): Promise<void>
     delete(id: number): Promise<void>

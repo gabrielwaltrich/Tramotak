@@ -220,6 +220,8 @@ const api: TramotakApi = {
   courses: {
     import: (input) => ipcRenderer.invoke(IPC.coursesImport, input),
     list: () => ipcRenderer.invoke(IPC.coursesList),
+    setFavorite: (id, value) => ipcRenderer.invoke(IPC.coursesSetFavorite, id, value),
+    setOrder: (ids) => ipcRenderer.invoke(IPC.coursesSetOrder, ids),
     get: (id) => ipcRenderer.invoke(IPC.coursesGet, id),
     update: (id, patch) => ipcRenderer.invoke(IPC.coursesUpdate, id, patch),
     delete: (id) => ipcRenderer.invoke(IPC.coursesDelete, id),

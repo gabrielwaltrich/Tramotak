@@ -17,6 +17,7 @@ import { cleanTitle } from '../scanner/titles'
 import { parkSyncRows } from '../sync/park'
 import { withoutSyncLog } from '../sync/state'
 import { transaction, type Database } from './database'
+import { getInternal, setInternal } from './settings'
 
 export interface NewCourse {
   title: string
@@ -190,8 +191,30 @@ function summarize(db: Database, row: CourseRow, tree: CourseTree): CourseSummar
     createdAt: row.createdAt,
     lastOpenedAt: row.lastOpenedAt,
     resumeLessonId: lastWatched?.id ?? all[0]?.id ?? null,
-    coverVersion: row.coverVersion
+    coverVersion: row.coverVersion,
+    favorite: ids(db, FAVORITES).includes(row.id),
+    position: positionOf(ids(db, ORDER), row.id)
   }
+}
+
+// Favoritos e a ordem escolhida ficam nas preferências internas: ids de cursos apagados são só ignorados.
+const FAVORITES = 'favoriteCourses'
+const ORDER = 'courseOrder'
+const ids = (db: Database, key: string): number[] => {
+  const value = getInternal(db, key)
+  return Array.isArray(value) ? value.filter((v): v is number => Number.isInteger(v)) : []
+}
+const positionOf = (order: number[], id: number) => (order.includes(id) ? order.indexOf(id) : null)
+
+export function setCourseFavorite(db: Database, courseId: number, value: unknown): void {
+  getCourseRow(db, courseId)
+  const others = ids(db, FAVORITES).filter((id) => id !== courseId)
+  setInternal(db, FAVORITES, value === true ? [...others, courseId] : others)
+}
+
+export function setCourseOrder(db: Database, order: unknown): void {
+  if (!Array.isArray(order) || !order.every((v) => Number.isInteger(v))) throw new Error('Ordem inválida')
+  setInternal(db, ORDER, [...new Set(order as number[])])
 }
 
 export function listCourseSummaries(db: Database): CourseSummary[] {

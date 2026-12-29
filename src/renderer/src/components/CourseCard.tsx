@@ -1,5 +1,6 @@
+import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router'
-import { MoreVertical, Pencil, RefreshCw, Trash2, FolderInput, ImagePlus, ImageOff, X } from 'lucide-react'
+import { MoreVertical, Pencil, RefreshCw, Trash2, FolderInput, ImagePlus, ImageOff, X, Star } from 'lucide-react'
 import type { CourseSummary } from '@shared/course'
 import { formatDuration, percent, plural } from '@shared/format'
 import { mediaUrl } from '@shared/media'
@@ -21,7 +22,7 @@ function initials(title: string): string {
     .join('')
 }
 
-export function CourseCard({ course, onEdit, onRevalidate, onRelocate, onDelete, onPickCover, onRemoveCover, revalidating = false }: {
+export function CourseCard({ course, onEdit, onRevalidate, onRelocate, onDelete, onPickCover, onRemoveCover, onToggleFavorite, handle, revalidating = false }: {
   course: CourseSummary
   onEdit?: () => void
   onRevalidate?: () => void
@@ -31,6 +32,9 @@ export function CourseCard({ course, onEdit, onRevalidate, onRelocate, onDelete,
   /** Escolher uma imagem de capa / voltar para a capa gerada. */
   onPickCover?: () => void
   onRemoveCover?: () => void
+  onToggleFavorite?: () => void
+  /** Alça de arrastar (Meus Cursos). */
+  handle?: ReactNode
   revalidating?: boolean
 }) {
   const navigate = useNavigate()
@@ -81,6 +85,19 @@ export function CourseCard({ course, onEdit, onRevalidate, onRelocate, onDelete,
             </h3>
             <p className="mt-0.5 text-xs text-muted">{meta}</p>
           </button>
+          {onToggleFavorite && (
+            <button
+              type="button"
+              onClick={onToggleFavorite}
+              aria-pressed={course.favorite}
+              aria-label={`Favoritar ${course.title}`}
+              title={course.favorite ? 'Tirar dos favoritos' : 'Favoritar: aparece no Início'}
+              className={`rounded p-1 hover:bg-surface-2 ${course.favorite ? 'text-amber-400' : 'text-muted'}`}
+            >
+              <Star size={16} fill={course.favorite ? 'currentColor' : 'none'} />
+            </button>
+          )}
+          {handle}
           {(onEdit || onRevalidate || onDelete || onPickCover) && (
             <Menu
               label={`Ações de ${course.title}`}

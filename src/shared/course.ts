@@ -87,9 +87,12 @@ export interface CourseSummary {
   resumeLessonId: number | null
   /** Muda quando a capa personalizada muda (para o cache de imagens); `null` = sem capa, usa a gerada. */
   coverVersion: number | null
+  favorite: boolean
+  /** Lugar na ordem escolhida pela pessoa; `null` = ainda não posicionado. */
+  position: number | null
 }
 
-export type CourseSort = 'recent' | 'title' | 'progress'
+export type CourseSort = 'manual' | 'recent' | 'title' | 'progress'
 
 export interface ImportRequest {
   path: string

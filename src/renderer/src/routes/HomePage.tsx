@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { CloudOff, FileText, Flame, FolderPlus, Layers, Play } from 'lucide-react'
+import { ChevronRight, CloudOff, FileText, Flame, FolderPlus, Layers, Play } from 'lucide-react'
 import type { CourseSummary, DashboardData } from '@shared/course'
 import { formatClock, percent, plural } from '@shared/format'
 import { formatLongDate, greeting } from '@shared/greeting'
@@ -16,6 +16,7 @@ import { FirstSteps } from '../components/onboarding/FirstSteps'
 import { EditCourseDialog } from '../components/EditCourseDialog'
 import { DeleteCourseDialog } from '../components/DeleteCourseDialog'
 import { useCourseCover } from '../lib/courseCover'
+import { useFavorite } from '../lib/favorite'
 
 function StreakChip({ streak }: { streak: DashboardData['streak'] }) {
   const { current, todayDone, best } = streak
@@ -89,6 +90,26 @@ export function HomePage() {
   const list = courses.data ?? []
   const d = dashboard.data
   const cover = useCourseCover()
+  const favorite = useFavorite()
+  const favorites = list.filter((c) => c.favorite).sort((a, b) => (a.position ?? -1) - (b.position ?? -1))
+  // Sem favoritos, "Seus cursos" fica aberto; com eles, recolhido, até a pessoa escolher.
+  const [shown, setShown] = useState(() => localStorage.getItem('home.courses'))
+  const showAll = shown === null ? favorites.length === 0 : shown === '1'
+  const toggleAll = () => {
+    localStorage.setItem('home.courses', showAll ? '0' : '1')
+    setShown(showAll ? '0' : '1')
+  }
+  const card = (c: CourseSummary) => (
+    <CourseCard
+      key={c.id}
+      course={c}
+      onEdit={() => setEditing(c)}
+      onPickCover={() => cover.pick(c)}
+      onRemoveCover={() => cover.clear(c)}
+      onDelete={() => setDeleting(c)}
+      onToggleFavorite={() => void favorite(c)}
+    />
+  )
   const [editing, setEditing] = useState<CourseSummary | null>(null)
   const [deleting, setDeleting] = useState<CourseSummary | null>(null)
 
@@ -157,26 +178,26 @@ export function HomePage() {
         />
       )}
 
+      {favorites.length > 0 && (
+        <section className="mb-8" aria-label="Favoritos">
+          <h2 className="mb-3 font-medium">Favoritos</h2>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-4">{favorites.map(card)}</div>
+        </section>
+      )}
+
       {list.length > 0 && (
         <section>
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-medium">Seus cursos</h2>
+            <h2 className="font-medium">
+              <button type="button" aria-expanded={showAll} onClick={toggleAll} className="inline-flex items-center gap-1">
+                <ChevronRight size={16} className={showAll ? 'rotate-90' : ''} /> Seus cursos
+              </button>
+            </h2>
             <button type="button" onClick={() => navigate('/courses')} className="text-sm text-accent hover:underline">
               Ver todos
             </button>
           </div>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-4">
-            {list.slice(0, 4).map((c) => (
-              <CourseCard
-                key={c.id}
-                course={c}
-                onEdit={() => setEditing(c)}
-                onPickCover={() => cover.pick(c)}
-                onRemoveCover={() => cover.clear(c)}
-                onDelete={() => setDeleting(c)}
-              />
-            ))}
-          </div>
+          {showAll && <div className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-4">{list.slice(0, 4).map(card)}</div>}
         </section>
       )}
       <EditCourseDialog course={editing} onClose={() => setEditing(null)} />

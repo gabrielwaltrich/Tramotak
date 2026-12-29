@@ -10,7 +10,7 @@ import {
   getCourseDetail,
   getCourseRow,
   insertScannedCourse,
-  listCourseSummaries,
+  setCourseFavorite, setCourseOrder, listCourseSummaries,
   revalidateCourse,
   setTitleRules,
   updateCourse,
@@ -114,6 +114,8 @@ export function registerCourseIpc(db: Database, onScanned: (courseId: number) =>
   })
 
   ipcMain.handle(IPC.coursesList, () => listCourseSummaries(db))
+  ipcMain.handle(IPC.coursesSetFavorite, (_e, id: unknown, value: unknown) => setCourseFavorite(db, assertId(id), value))
+  ipcMain.handle(IPC.coursesSetOrder, (_e, order: unknown) => setCourseOrder(db, order))
   ipcMain.handle(IPC.coursesSetTitleRules, (_e, id: number, rules: unknown) => setTitleRules(db, assertId(id), rules))
   ipcMain.handle(IPC.coursesGet, (_e, id: number) => getCourseDetail(db, assertId(id)))
 
