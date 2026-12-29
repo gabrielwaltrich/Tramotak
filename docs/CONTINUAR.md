@@ -2,6 +2,7 @@
 
 ## Estado atual
 
+- **v0.10.1 (pré-lançamento):** tradução por IA com contexto, glossário por aula e "Refazer tradução". A qualidade com um modelo real ainda não foi avaliada.
 - **v0.10.0 (pré-lançamento):** áudio como aula, PDF ao lado, Ler junto, shadowing, tradução e Vocabulário (migration 21, só no desktop, sem sync). Falta o dono testar com uso real.
 
 - **Desktop — Última versão estável publicada: v0.7.3** e **v0.9.0 em pré-lançamento (beta)** (só **Windows e Linux**). Release: https://github.com/gabrielwaltrich/Tramotak/releases/tag/v0.9.0. Testes desktop: 633 unitários (Vitest), lint, typecheck e verificação do contrato de sincronização limpos. Cadastros externos pendentes do dono: SignPath, Flathub, winget e GitHub Sponsors (ver `packaging/README.md`).

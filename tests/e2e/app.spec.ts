@@ -1413,11 +1413,13 @@ test('ler junto: frases do texto do curso com o horário da legenda, clique para
   const original = await readFile(srt, 'utf8')
   await writeFile(srt, '1\n00:00:01,000 --> 00:00:04,000\nthe day of the ded.\n\n2\n00:00:05,000 --> 00:00:09,000\nthere are people everywhere.\n')
   const { createServer } = await import('node:http')
+  let requests = 0
   const server = createServer(async (req, res) => {
     let body = ''
     for await (const chunk of req) body += chunk
-    const lines = Object.keys(JSON.parse(JSON.parse(body).messages.at(-1).content))
-    const content = JSON.stringify(Object.fromEntries(lines.map((n) => [n, `tradução ${n}`])))
+    const lines = Object.keys(JSON.parse(JSON.parse(body).messages.at(-1).content).frases)
+    const version = ++requests === 1 ? 'tradução' : 'nova tradução'
+    const content = JSON.stringify({ frases: Object.fromEntries(lines.map((n) => [n, `${version} ${n}`])), glossario: {} })
     res.end(JSON.stringify({ message: { content }, done: true }))
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -1438,7 +1440,9 @@ test('ler junto: frases do texto do curso com o horário da legenda, clique para
     await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThanOrEqual(5)
 
     await panel.getByRole('button', { name: 'Tradução por IA' }).click()
-    await expect(panel.getByText('tradução 2')).toBeVisible()
+    await expect(panel.getByText('tradução 2', { exact: true })).toBeVisible()
+    await panel.getByRole('button', { name: 'Refazer tradução' }).click()
+    await expect(panel.getByText('nova tradução 2')).toBeVisible()
 
     // Minerar: a carta leva a palavra, a frase e a tradução
     await panel.getByRole('button', { name: 'Minerar palavras' }).click()

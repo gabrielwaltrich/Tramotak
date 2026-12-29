@@ -109,6 +109,7 @@ Prioridades revistas em 17/10/2026, depois do levantamento de apps parecidos e d
 - ✅ **Acessibilidade** revisada tela a tela com o axe-core no E2E (WCAG 2.1 AA, 15 telas), contraste corrigido nos 5 temas e 8 cores (teste unitário), rótulos e barra de progresso. Teste manual com leitor de tela (Orca/NVDA) fica para o beta.
 - 🚧 Beta: **v0.9.0 publicada como pré-lançamento**; falta o uso real em Windows e Linux e os relatos.
 - 🚧 **v0.10.0 (beta):** áudio como aula e estudo de idiomas (Ler junto, shadowing, tradução, vocabulário).
+- 🚧 **v0.10.1 (beta):** tradução por IA com contexto, glossário por aula e "Refazer tradução".
 
 ## 1.0.0 ⬜
 - Correções do beta.

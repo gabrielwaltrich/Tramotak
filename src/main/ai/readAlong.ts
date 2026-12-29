@@ -1,4 +1,4 @@
-import { meaningPrompt, parseJsonObject, TRANSLATE_BATCH, translationPrompt } from '@shared/readAlong'
+import { GLOSSARY_LIMIT, meaningPrompt, parseJsonObject, TRANSLATE_BATCH, TRANSLATE_CONTEXT, translationPrompt } from '@shared/readAlong'
 import type { Database } from '../db/database'
 import { getReadAlong } from '../db/readAlong'
 import { getInternal, setInternal } from '../db/settings'
@@ -16,22 +16,47 @@ export async function savedTranslations(db: Database, lessonId: number): Promise
   return lines.map((l) => cache.get(l.text) ?? null)
 }
 
-/** Traduz as frases que faltam, guardando a cada lote (um erro no meio não perde o que já veio). */
-export async function translateLesson(db: Database, lessonId: number, ask: Ask): Promise<(string | null)[]> {
+/** Termos técnicos já traduzidos na aula, para os lotes seguintes usarem os mesmos. */
+const glossaryKey = (lessonId: number) => `translationGlossary.${lessonId}`
+
+/**
+ * Traduz as frases que faltam (ou todas, com `redo`), guardando a cada lote: um erro no meio não perde o que já veio
+ * nem apaga a tradução anterior.
+ */
+export async function translateLesson(db: Database, lessonId: number, ask: Ask, redo = false): Promise<(string | null)[]> {
   const { lines } = await getReadAlong(db, lessonId)
   const cache = saved(db, lessonId)
-  const missing = [...new Set(lines.map((l) => l.text))].filter((text) => !cache.has(text))
+  const texts = [...new Set(lines.map((l) => l.text))]
+  const missing = redo ? texts : texts.filter((text) => !cache.has(text))
+  const glossary = new Map(Object.entries((redo ? {} : (getInternal(db, glossaryKey(lessonId)) ?? {})) as Record<string, string>))
   for (let i = 0; i < missing.length; i += TRANSLATE_BATCH) {
     const batch = missing.slice(i, i + TRANSLATE_BATCH)
-    const answer = parseJsonObject(await ask(translationPrompt(batch)))
+    const first = texts.indexOf(batch[0])
+    const last = texts.indexOf(batch[batch.length - 1])
+    const before = texts.slice(Math.max(0, first - TRANSLATE_CONTEXT), first).flatMap((original) => {
+      const translation = cache.get(original)
+      return translation ? [{ original, translation }] : []
+    })
+    const after = texts.slice(last + 1, last + 1 + TRANSLATE_CONTEXT)
+    const answer = parseJsonObject(await ask(translationPrompt(batch, { before, after, glossary: Object.fromEntries(glossary) })))
+    // Modelos pequenos às vezes devolvem só os números, sem o envelope "frases".
+    const translated = asObject(answer.frases) ?? answer
     batch.forEach((text, n) => {
-      const translation = answer[String(n + 1)]
+      const translation = translated[String(n + 1)]
       if (typeof translation === 'string' && translation.trim()) cache.set(text, translation.trim())
     })
+    for (const [term, translation] of Object.entries(asObject(answer.glossario) ?? {})) {
+      if (glossary.size >= GLOSSARY_LIMIT) break
+      if (!glossary.has(term) && typeof translation === 'string' && translation.trim()) glossary.set(term, translation.trim())
+    }
     setInternal(db, key(lessonId), Object.fromEntries(cache))
+    setInternal(db, glossaryKey(lessonId), Object.fromEntries(glossary))
   }
   return lines.map((l) => cache.get(l.text) ?? null)
 }
+
+const asObject = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null
 
 export async function wordMeaning(word: string, sentence: string, ask: Ask): Promise<string> {
   const meaning = parseJsonObject(await ask(meaningPrompt(word, sentence))).meaning

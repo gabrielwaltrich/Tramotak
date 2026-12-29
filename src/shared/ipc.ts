@@ -766,8 +766,8 @@ export interface TramotakApi {
     setPastedTranslation(id: number, text: string): Promise<void>
     /** Traduções já guardadas, na ordem das frases (`null` = falta). */
     translations(id: number): Promise<(string | null)[]>
-    /** Traduz pela IA as que faltam. */
-    translate(id: number): Promise<(string | null)[]>
+    /** Traduz pela IA as que faltam; `redo` refaz todas. */
+    translate(id: number, redo?: boolean): Promise<(string | null)[]>
     /** Significado de uma palavra na frase, em português. */
     wordMeaning(word: string, sentence: string): Promise<string>
   }

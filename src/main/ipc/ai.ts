@@ -90,9 +90,9 @@ export function registerAiIpc(db: Database): void {
   }
   let translating: Promise<(string | null)[]> | null = null
   ipcMain.handle(IPC.aiTranslations, (_e, lessonId: unknown) => savedTranslations(db, assertId(lessonId)))
-  ipcMain.handle(IPC.aiTranslate, async (_e, lessonId: unknown) => {
+  ipcMain.handle(IPC.aiTranslate, async (_e, lessonId: unknown, redo: unknown) => {
     if (translating) throw new Error('Já existe uma tradução em andamento')
-    translating = translateLesson(db, assertId(lessonId), asker())
+    translating = translateLesson(db, assertId(lessonId), asker(), redo === true)
     try {
       return await translating
     } finally {

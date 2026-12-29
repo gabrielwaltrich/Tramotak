@@ -320,7 +320,7 @@ const api: TramotakApi = {
     setPastedText: (id, text) => ipcRenderer.invoke(IPC.lessonsSetPastedText, id, text),
     setPastedTranslation: (id, text) => ipcRenderer.invoke(IPC.lessonsSetPastedTranslation, id, text),
     translations: (id) => ipcRenderer.invoke(IPC.aiTranslations, id),
-    translate: (id) => ipcRenderer.invoke(IPC.aiTranslate, id),
+    translate: (id, redo) => ipcRenderer.invoke(IPC.aiTranslate, id, redo),
     wordMeaning: (word, sentence) => ipcRenderer.invoke(IPC.aiWordMeaning, word, sentence)
   },
   words: {

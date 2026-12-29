@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ear, EyeOff, Languages, Loader2, Mic, MicVocal, PencilLine, Pickaxe, Play, Repeat } from 'lucide-react'
+import { Ear, EyeOff, Languages, Loader2, Mic, MicVocal, PencilLine, Pickaxe, Play, RefreshCw, Repeat } from 'lucide-react'
 import { formatClock } from '@shared/format'
 import { bareWord, checkDictation, currentLine, type ReadAlongLine } from '@shared/readAlong'
 import { wordKey } from '@shared/words'
@@ -80,7 +80,7 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
   const translationKey = ['read-along-translations', lessonId, data.dataUpdatedAt]
   const translations = useQuery({ queryKey: translationKey, queryFn: () => window.api.lessons.translations(lessonId), enabled: data.isSuccess, staleTime: 0 })
   const translate = useMutation({
-    mutationFn: () => window.api.lessons.translate(lessonId),
+    mutationFn: (redo: boolean) => window.api.lessons.translate(lessonId, redo),
     onSuccess: (list) => queryClient.setQueryData(translationKey, list),
     onError: (error) => toast(errorMessage(error), 'error')
   })
@@ -207,12 +207,17 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
           disabled={translate.isPending}
           onClick={() => {
             setTranslated((v) => !v)
-            if (!translated && translations.data?.some((t) => t === null)) translate.mutate()
+            if (!translated && translations.data?.some((t) => t === null)) translate.mutate(false)
           }}
           className={toggle(translated)}
         >
           {translate.isPending ? <Loader2 size={13} className="animate-spin" /> : <Languages size={13} />} Tradução por IA
         </button>
+        {translated && !translate.isPending && translations.data?.some((t) => t !== null) && (
+          <button type="button" title="Traduz tudo de novo pela IA" onClick={() => translate.mutate(true)} className={toggle(false)}>
+            <RefreshCw size={13} /> Refazer tradução
+          </button>
+        )}
         <button
           type="button"
           aria-pressed={mining}

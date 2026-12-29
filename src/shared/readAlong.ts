@@ -213,11 +213,37 @@ export function checkDictation(expected: string, typed: string): { words: { text
 /** Frases por pedido de tradução: cabe na resposta de qualquer modelo. */
 export const TRANSLATE_BATCH = 40
 
-export function translationPrompt(lines: string[]): { system: string; user: string } {
+/** Frases vizinhas enviadas junto, para a tradução ler como um texto e não como frases soltas. */
+export const TRANSLATE_CONTEXT = 6
+/** Teto do glossário: os termos mais antigos (os primeiros da aula, em geral os centrais) ficam. */
+export const GLOSSARY_LIMIT = 80
+
+export interface TranslationContext {
+  /** Frases anteriores, já traduzidas. */
+  before?: { original: string; translation: string }[]
+  /** Próximas frases, só para entender a que continua. */
+  after?: string[]
+  /** Termos já escolhidos nesta aula: original → português. */
+  glossary?: Record<string, string>
+}
+
+export function translationPrompt(lines: string[], context: TranslationContext = {}): { system: string; user: string } {
   return {
-    system:
-      'Você traduz falas para o português do Brasil, de forma natural e fiel. Recebe um JSON {"número": "frase"} e devolve só um JSON com os mesmos números e a tradução de cada frase. Não junte, não divida e não comente.',
-    user: JSON.stringify(Object.fromEntries(lines.map((text, i) => [i + 1, text])))
+    system: [
+      'Você traduz falas de aulas para o português do Brasil, para um estudante que quer entender exatamente o que o professor diz e aprender o idioma original.',
+      '- Fidelidade: não resuma, não omita, não acrescente nem explique. Mantenha o grau de certeza, a ênfase e o registro.',
+      '- Fluidez: português natural, não palavra por palavra. Expressões idiomáticas viram o equivalente em português. As frases são trechos seguidos da mesma fala e uma pode terminar na seguinte: leia o conjunto, mas traduza cada número só com o que está nele.',
+      '- Termos técnicos: use o termo consagrado na área no Brasil; na primeira vez que aparecer, ponha o original entre parênteses. O que se usa em inglês no Brasil fica em inglês. Siga sempre o "glossario" recebido.',
+      '- Estrutura acadêmica: preserve numeração, marcadores, títulos, citações (autor, ano), referências a figuras e tabelas, fórmulas, código, unidades, siglas e nomes próprios.',
+      '- A fala pode ter sido transcrita por máquina: se uma palavra estiver claramente errada, traduza o sentido pretendido, sem inventar conteúdo.',
+      'Recebe um JSON com "frases" ({"número": "frase"}), "glossario" e, só como contexto (não traduza de novo), "antes" e "depois". Devolve só um JSON {"frases": {os mesmos números: tradução}, "glossario": {termo técnico original novo: tradução usada}}.'
+    ].join('\n'),
+    user: JSON.stringify({
+      antes: (context.before ?? []).map((c) => [c.original, c.translation]),
+      glossario: context.glossary ?? {},
+      frases: Object.fromEntries(lines.map((text, i) => [i + 1, text])),
+      depois: context.after ?? []
+    })
   }
 }
 
