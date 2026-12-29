@@ -268,6 +268,7 @@ app.whenReady().then(() => {
 
   const updater = new Updater({
     enabled: () => (db ? getSettings(db).autoUpdateCheck : false),
+    beta: () => (db ? getSettings(db).betaUpdates : false),
     onState: (info) => {
       for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC.updatesState, info)
     }

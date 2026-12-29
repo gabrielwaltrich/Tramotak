@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { SPOKEN_LANGUAGES } from '@shared/languages'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { KeyRound, Trash2 } from 'lucide-react'
 import type { AppSettings } from '@shared/ipc'
@@ -128,7 +129,7 @@ export function MediaSettings({ settings }: { settings: AppSettings }) {
           </div>
         )}
         {provider !== 'none' && (
-          <div className={`grid items-end gap-2 ${provider === 'builtin' ? 'grid-cols-[8rem_auto] justify-start' : 'grid-cols-[1fr_8rem_auto]'}`}>
+          <div className={`grid items-end gap-2 ${provider === 'builtin' ? 'grid-cols-[12rem_auto] justify-start' : 'grid-cols-[1fr_12rem_auto]'}`}>
             <div className={provider === 'builtin' ? 'hidden' : ''}>
               <Label htmlFor="stt-model">Modelo</Label>
               {provider === 'groq' ? (
@@ -145,7 +146,16 @@ export function MediaSettings({ settings }: { settings: AppSettings }) {
             </div>
             <div>
               <Label htmlFor="stt-lang">Idioma</Label>
-              <TextInput id="stt-lang" value={language} onChange={(e) => setLanguage(e.target.value)} placeholder="auto" />
+              <select id="stt-lang" value={language} onChange={(e) => setLanguage(e.target.value)} className="h-9 w-full rounded-md border border-border bg-bg px-3 text-sm text-text">
+                <option value="">Detectar sozinho</option>
+                {SPOKEN_LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.label}
+                  </option>
+                ))}
+                {/* Código digitado numa versão anterior, fora da lista: continua aparecendo. */}
+                {language && !SPOKEN_LANGUAGES.some((l) => l.code === language) && <option value={language}>{language}</option>}
+              </select>
             </div>
             <Button variant="ghost" onClick={() => save.mutate({ transcriptionModel: model, transcriptionLanguage: language })} disabled={model === settings.transcriptionModel && language === settings.transcriptionLanguage}>
               Salvar

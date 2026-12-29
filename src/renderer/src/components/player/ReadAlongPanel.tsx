@@ -4,6 +4,7 @@ import { Ear, EyeOff, Languages, Loader2, Mic, MicVocal, PencilLine, Pickaxe, Pl
 import { formatClock } from '@shared/format'
 import { bareWord, checkDictation, currentLine, type ReadAlongLine } from '@shared/readAlong'
 import { wordKey } from '@shared/words'
+import { SPOKEN_LANGUAGES } from '@shared/languages'
 import { errorMessage } from '../../lib/api'
 import { lyricsSearchUrl } from '../../lib/lyricsSearch'
 import { useMediaJobs } from '../../lib/useMediaJobs'
@@ -45,12 +46,11 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
         }}
         className="rounded-md border border-border bg-surface px-2 py-1.5 text-text"
       >
-        <option value="en">Inglês</option>
-        <option value="es">Espanhol</option>
-        <option value="fr">Francês</option>
-        <option value="de">Alemão</option>
-        <option value="it">Italiano</option>
-        <option value="pt">Português</option>
+        {SPOKEN_LANGUAGES.map((l) => (
+          <option key={l.code} value={l.code}>
+            {l.label}
+          </option>
+        ))}
       </select>
     </label>
   )

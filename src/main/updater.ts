@@ -2,10 +2,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, shell } from 'electron'
 import { autoUpdater } from 'electron-updater'
-import { compareVersions, RELEASES_URL, type UpdateInfo, type UpdateMode, type UpdateState } from '@shared/updates'
+import { compareVersions, newestRelease, RELEASES_URL, type ReleaseEntry, type UpdateInfo, type UpdateMode, type UpdateState } from '@shared/updates'
 
 const CHECK_EVERY_MS = 6 * 3600_000
-const LATEST_API = 'https://api.github.com/repos/gabrielwaltrich/Tramotak/releases/latest'
+const RELEASES_API = 'https://api.github.com/repos/gabrielwaltrich/Tramotak/releases'
 
 /** Tipo de pacote no Linux, gravado pelo electron-builder em resources/package-type ("deb", "rpm"…). */
 function linuxPackageType(): string | null {
@@ -36,6 +36,8 @@ export function needsPassword(): boolean {
 
 export interface UpdaterOptions {
   enabled: () => boolean
+  /** A pessoa aceitou receber versões beta. */
+  beta: () => boolean
   onState: (info: UpdateInfo) => void
   fetchImpl?: typeof fetch
 }
@@ -95,6 +97,10 @@ export class Updater {
     if (this.state.status === 'checking' || this.state.status === 'downloading' || this.state.status === 'ready') return this.info()
     if (this.mode === 'auto') {
       try {
+        const beta = this.options.beta()
+        autoUpdater.allowPrerelease = beta
+        // Beta só instala quando a pessoa manda (dá tempo de fazer backup); a estável também ao fechar o app.
+        autoUpdater.autoInstallOnAppQuit = !beta
         await autoUpdater.checkForUpdates()
       } catch (error) {
         this.set({ status: 'error', message: friendly(error) })
@@ -103,12 +109,15 @@ export class Updater {
     }
     this.set({ status: 'checking' })
     try {
-      const response = await (this.options.fetchImpl ?? fetch)(LATEST_API, {
+      // /releases/latest só devolve versões estáveis; com beta, a escolha é feita na lista.
+      const beta = this.options.beta()
+      const response = await (this.options.fetchImpl ?? fetch)(`${RELEASES_API}${beta ? '?per_page=15' : '/latest'}`, {
         headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Tramotak' },
         signal: AbortSignal.timeout(20_000)
       })
       if (!response.ok) throw new Error(`GitHub respondeu ${response.status}`)
-      const data = (await response.json()) as { tag_name?: string; html_url?: string }
+      const json = await response.json()
+      const data: ReleaseEntry = (beta ? newestRelease(json as ReleaseEntry[]) : (json as ReleaseEntry)) ?? {}
       const latest = String(data.tag_name ?? '')
       if (latest && compareVersions(latest, app.getVersion()) > 0) {
         this.set({ status: 'available', version: latest.replace(/^v/, ''), url: data.html_url ?? RELEASES_URL })

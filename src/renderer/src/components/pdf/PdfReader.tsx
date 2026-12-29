@@ -192,7 +192,9 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
       reachedEnd.current = true
       onReachEnd?.()
     }
-    if (popover) setPopover(null)
+    // As caixas de digitar rolam junto com a página e ficam abertas: focar o campo já rola a tela quando a
+    // janela é pequena, e fechá-las aí sumia com a caixa assim que ela abria.
+    if (popover && popover.kind !== 'note' && popover.kind !== 'meaning') setPopover(null)
   }
 
   useEffect(() => {

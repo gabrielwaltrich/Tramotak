@@ -28,6 +28,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoBackup: true,
   aiWebSearch: false,
   autoUpdateCheck: true,
+  betaUpdates: false,
   appearance: null,
   pip: DEFAULT_PIP_SETTINGS,
   review: DEFAULT_REVIEW_SETTINGS,
@@ -103,6 +104,10 @@ function validate(patch: Partial<AppSettings>): Partial<AppSettings> {
   if (patch.autoUpdateCheck !== undefined) {
     if (typeof patch.autoUpdateCheck !== 'boolean') throw new Error('Valor inválido para atualizações')
     out.autoUpdateCheck = patch.autoUpdateCheck
+  }
+  if (patch.betaUpdates !== undefined) {
+    if (typeof patch.betaUpdates !== 'boolean') throw new Error('Valor inválido para versões beta')
+    out.betaUpdates = patch.betaUpdates
   }
   if (patch.aiWebSearch !== undefined) {
     if (typeof patch.aiWebSearch !== 'boolean') throw new Error('Valor inválido para pesquisa na internet')

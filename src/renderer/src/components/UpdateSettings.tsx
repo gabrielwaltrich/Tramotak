@@ -21,6 +21,15 @@ export function UpdateSettings() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.settings })
   })
   const check = useMutation({ mutationFn: () => window.api.updates.check(), onError: (e) => toast(errorMessage(e), 'error') })
+  // Ao mudar a escolha, procura na hora: quem liga as betas já vê a que está disponível.
+  const beta = useMutation({
+    mutationFn: (value: boolean) => window.api.settings.update({ betaUpdates: value }),
+    onSuccess: () => {
+      check.mutate()
+      return queryClient.invalidateQueries({ queryKey: queryKeys.settings })
+    },
+    onError: (e) => toast(errorMessage(e), 'error')
+  })
   if (!info) return null
   const s = info.state
 
@@ -78,6 +87,17 @@ export function UpdateSettings() {
           <input type="checkbox" checked={settings.data.autoUpdateCheck} onChange={(e) => toggle.mutate(e.target.checked)} className="size-4 accent-[var(--accent)]" />
           Procurar atualizações sozinho (ao abrir e a cada 6 horas; consulta as Releases do GitHub)
         </label>
+      )}
+      {info.mode !== 'dev' && settings.data && (
+        <div>
+          <label className="flex cursor-pointer items-center gap-2">
+            <input type="checkbox" checked={settings.data.betaUpdates} onChange={(e) => beta.mutate(e.target.checked)} className="size-4 accent-[var(--accent)]" />
+            Receber também versões beta
+          </label>
+          <p className="mt-1 pl-6 text-xs text-muted">
+            Trazem novidades antes, mas podem ter falhas. Faça um backup antes de atualizar: voltar para a versão anterior pode não abrir os seus dados. Desligado, chegam só as versões estáveis.
+          </p>
+        </div>
       )}
     </div>
   )

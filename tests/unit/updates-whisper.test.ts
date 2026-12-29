@@ -4,7 +4,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { compareVersions } from '@shared/updates'
+import { compareVersions, newestRelease } from '@shared/updates'
 import { parseWhisperJson, whisperProgress, WHISPER_MODELS } from '@shared/media'
 import { downloadModel, installedModels } from '../../src/main/media/whisperLocal'
 
@@ -15,6 +15,12 @@ describe('versões', () => {
     expect(compareVersions('1.0.0', '1.0')).toBe(0)
     expect(compareVersions('0.4.2', '0.4.10')).toBeLessThan(0)
     expect(compareVersions('1.0.0-beta.1', '1.0.0')).toBe(0)
+  })
+
+  it('com betas, escolhe a Release mais nova e ignora rascunhos e tags que não são versão', () => {
+    const list = [{ tag_name: 'v0.7.3' }, { tag_name: 'v0.11.0', draft: true }, { tag_name: 'v0.10.2' }, { tag_name: 'v0.10.1' }, { tag_name: 'android-teste' }]
+    expect(newestRelease(list)?.tag_name).toBe('v0.10.2')
+    expect(newestRelease([])).toBeNull()
   })
 })
 

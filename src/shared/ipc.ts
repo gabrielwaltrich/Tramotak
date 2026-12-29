@@ -77,6 +77,8 @@ export interface AppSettings {
   aiWebSearch: boolean
   /** Procurar atualizações sozinho (ao abrir e a cada 6 h). */
   autoUpdateCheck: boolean
+  /** Receber também as versões beta (pré-lançamento). Desligado, só as estáveis. */
+  betaUpdates: boolean
   /** Aparência (tema, cor, densidade…); null até a pessoa mudar algo. A janela guarda uma cópia no localStorage. */
   appearance: Appearance | null
   /** Janela flutuante do player (opacidade, botões, posição…). */

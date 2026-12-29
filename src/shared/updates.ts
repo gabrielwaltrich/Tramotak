@@ -42,3 +42,19 @@ export function compareVersions(a: string, b: string): number {
   }
   return 0
 }
+
+export interface ReleaseEntry {
+  tag_name?: string
+  html_url?: string
+  draft?: boolean
+}
+
+/** A Release mais nova da lista do GitHub, contando as de pré-lançamento (para quem aceita versões beta). */
+export function newestRelease(releases: ReleaseEntry[]): ReleaseEntry | null {
+  let best: ReleaseEntry | null = null
+  for (const r of releases) {
+    if (r.draft || !/^v?\d+\.\d+/.test(r.tag_name ?? '')) continue
+    if (!best || compareVersions(r.tag_name!, best.tag_name!) > 0) best = r
+  }
+  return best
+}

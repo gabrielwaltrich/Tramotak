@@ -870,6 +870,8 @@ test('PDF no leitor do app: busca, grifo, anotação na página, conclusão no f
   const { app, page } = await launch()
   let courseId: number | null = null
   try {
+    // Janela pequena (a do Windows no CI): os menus do leitor precisam caber e não sumir.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1008, 681))
     courseId = await page.evaluate((path) => window.api.courses.import({ path, title: 'Curso PDF', structure: 'flat', numbering: 'none' }), root)
     await page.getByRole('link', { name: 'Meus Cursos' }).click()
     await page.getByRole('button', { name: /^Curso PDF/ }).click()
