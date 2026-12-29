@@ -47,6 +47,7 @@ import { appendCourseChat, clearCourseChat, getCourseChat } from '../db/courseCh
 import { courseMaterialSummary, runCourseGeneration } from '../ai/courseGenerate'
 import type { CourseGenerateProgress, CourseGenerateRequest } from '@shared/courseGenerate'
 import { getCourseDetail } from '../db/courses'
+import { savedTranslations, translateLesson, wordMeaning, type Ask } from '../ai/readAlong'
 
 function assertId(id: unknown): number {
   if (!Number.isInteger(id)) throw new Error('Identificador inválido')
@@ -79,6 +80,26 @@ export function registerAiIpc(db: Database): void {
   ipcMain.handle(IPC.secretsAiKeys, () => Object.fromEntries(AI_PROVIDER_IDS.map((p) => [p, hasSecret(db, secretName(p))])))
 
   ipcMain.handle(IPC.aiModels, (_e, provider: unknown) => listModels(clientConfig(db, assertProvider(provider)), AbortSignal.timeout(20_000)))
+
+  // "Ler junto": só as frases faladas/escritas da aula vão para a IA.
+  const asker = (): Ask => {
+    const provider = getSettings(db).aiProvider
+    if (provider === 'none') throw new Error('Escolha um provedor de IA nas Configurações.')
+    const config = clientConfig(db, provider)
+    return async ({ system, user }) => (await chat(config, { system, messages: [{ role: 'user', content: user }], maxTokens: 8000, json: true })).text
+  }
+  let translating: Promise<(string | null)[]> | null = null
+  ipcMain.handle(IPC.aiTranslations, (_e, lessonId: unknown) => savedTranslations(db, assertId(lessonId)))
+  ipcMain.handle(IPC.aiTranslate, async (_e, lessonId: unknown) => {
+    if (translating) throw new Error('Já existe uma tradução em andamento')
+    translating = translateLesson(db, assertId(lessonId), asker())
+    try {
+      return await translating
+    } finally {
+      translating = null
+    }
+  })
+  ipcMain.handle(IPC.aiWordMeaning, (_e, word: unknown, sentence: unknown) => wordMeaning(String(word).slice(0, 100), String(sentence).slice(0, 1000), asker()))
 
   ipcMain.handle(IPC.aiSource, (_e, ref: AiSourceRef) => resolveSource(db, ref))
 

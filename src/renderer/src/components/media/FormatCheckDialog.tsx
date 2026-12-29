@@ -5,8 +5,10 @@ import { errorMessage } from '../../lib/api'
 import { Modal } from '../Modal'
 import { Button } from '../Button'
 import { useToast } from '../Toast'
+import { canPlayHevc } from '../../lib/hevc'
 
 /** Verifica todos os vídeos do curso e converte em lote os que o player não toca. */
+
 export function FormatCheckDialog({ courseId, open, onClose }: { courseId: number; open: boolean; onClose: () => void }) {
   return (
     <Modal open={open} onClose={onClose} title="Formatos dos vídeos" wide>
@@ -17,7 +19,11 @@ export function FormatCheckDialog({ courseId, open, onClose }: { courseId: numbe
 
 function Body({ courseId, onClose }: { courseId: number; onClose: () => void }) {
   const toast = useToast()
-  const check = useQuery({ queryKey: ['format-check', courseId], queryFn: () => window.api.media.checkCourse(courseId), staleTime: 0, gcTime: 0 })
+  const check = useQuery({ queryKey: ['format-check', courseId], queryFn: async () => {
+    const result = await window.api.media.checkCourse(courseId)
+    // HEVC que este computador decodifica toca direto: não entra na lista.
+    return canPlayHevc() ? { ...result, incompatible: result.incompatible.filter((i) => !i.hevcOnly) } : result
+  }, staleTime: 0, gcTime: 0 })
   const convertAll = useMutation({
     mutationFn: async () => {
       const list = (check.data?.incompatible ?? []).filter((i) => i.plan !== 'none')

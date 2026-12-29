@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, Loader2, RefreshCw, X } from 'lucide-react'
 import { errorMessage } from '../../lib/api'
@@ -14,6 +15,15 @@ export function ConvertOffer({ lessonId }: { lessonId: number }) {
   const quick = info.data?.plan === 'remux' || info.data?.plan === 'audio'
 
   const convert = () => window.api.media.enqueue('convert', lessonId).catch((e) => toast(errorMessage(e), 'error'))
+
+  // HEVC converte sozinho, sem perguntar. Uma vez por abertura: quem cancelar fica com o botão.
+  const autoStart = canConvert && !job && info.data?.reason.startsWith('Vídeo em HEVC')
+  const started = useRef(false)
+  useEffect(() => {
+    if (!autoStart || started.current) return
+    started.current = true
+    void convert()
+  })
 
   return (
     <>

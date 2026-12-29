@@ -5,6 +5,7 @@ import {
   Check,
   Maximize,
   Minimize,
+  Music,
   Pause,
   PictureInPicture2,
   Play,
@@ -14,11 +15,13 @@ import {
   VolumeX
 } from 'lucide-react'
 import type { LessonView } from '@shared/course'
+import { isAudioPath } from '@shared/media'
 import { formatClock } from '@shared/format'
 import { startPosition, type PipOpenRequest, type PipPlayback } from '@shared/pip'
 import { errorMessage, queryKeys } from '../../lib/api'
 import { onPipEvent, pipStatus, setPipReturnTarget, usePipStatus } from '../../lib/pip'
 import { useToast } from '../Toast'
+import { canPlayHevc } from '../../lib/hevc'
 import { playerPrefs, SPEEDS } from './prefs'
 import { useProgressTracker } from './useProgressTracker'
 import { ConvertOffer } from './ConvertOffer'
@@ -110,6 +113,7 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
   const [fullscreen, setFullscreen] = useState(false)
   const [controlsVisible, setControlsVisible] = useState(true)
   const [mediaError, setMediaError] = useState(false)
+  const audioOnly = isAudioPath(lesson.relPath)
   // O Chromium não acusa erro em vídeo HEVC: toca só o áudio, com imagem 0×0. Por isso o formato
   // é conferido com o FFmpeg ao abrir (rápido) — a cópia convertida já é compatível por construção.
   const format = useQuery({
@@ -119,7 +123,7 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
     retry: false,
     staleTime: 0
   })
-  const unsupported = !lesson.converted && format.data !== undefined && !format.data.playable
+  const unsupported = !lesson.converted && format.data !== undefined && !format.data.playable && !(format.data.hevcOnly && canPlayHevc())
   const error = mediaError || unsupported
   const setError = setMediaError
 
@@ -405,7 +409,7 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
   const onLoadedMetadata = () => {
     const video = videoRef.current!
     // Reforço: faixa de vídeo que o navegador não decodifica chega com dimensão zero.
-    if (video.videoWidth === 0 && video.videoHeight === 0 && lesson.kind === 'video') {
+    if (video.videoWidth === 0 && video.videoHeight === 0 && lesson.kind === 'video' && !audioOnly) {
       setError(true)
       return
     }
@@ -435,7 +439,7 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
       ref={containerRef}
       onMouseMove={showControls}
       onMouseLeave={() => !videoRef.current?.paused && setControlsVisible(false)}
-      className={`group relative aspect-video w-full overflow-hidden bg-black ${fullscreen ? '' : 'rounded-xl'} ${
+      className={`group relative ${audioOnly ? 'h-28' : 'aspect-video'} w-full overflow-hidden bg-black ${fullscreen ? '' : 'rounded-xl'} ${
         controlsVisible || !playing ? '' : 'cursor-none'
       }`}
     >
@@ -478,9 +482,15 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
         ))}
       </video>
 
+      {audioOnly && !error && (
+        <div className="pointer-events-none absolute inset-0 grid place-items-center" aria-hidden="true">
+          <Music size={28} className="mb-16 text-white/30" />
+        </div>
+      )}
+
       {error && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/85 p-6 text-center text-white">
-          <p className="font-medium">Este vídeo não pode ser reproduzido aqui</p>
+          <p className="font-medium">{audioOnly ? 'Este áudio' : 'Este vídeo'} não pode ser reproduzido aqui</p>
           <ConvertOffer lessonId={lesson.id} />
         </div>
       )}
@@ -504,7 +514,7 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
         </div>
       )}
 
-      {!playing && !error && !pipHere && (
+      {!playing && !error && !pipHere && !audioOnly && (
         <button
           type="button"
           onClick={togglePlay}
@@ -518,7 +528,7 @@ export function VideoPlayer({ lesson, videoRef, startAt = null, onEnded, onNext,
       {!error && !pipHere && (
         <div
           className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-4 pt-10 pb-3 transition-opacity ${
-            controlsVisible || !playing ? 'opacity-100' : 'opacity-0'
+            controlsVisible || !playing || audioOnly ? 'opacity-100' : 'opacity-0'
           }`}
         >
           <input

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Highlighter, Loader2, MoveHorizontal, NotebookPen, Search, Trash2, ZoomIn, ZoomOut } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Highlighter, Loader2, MoveHorizontal, NotebookPen, Search, Trash2, ZoomIn, ZoomOut, BookA } from 'lucide-react'
+import { bareWord, sentenceAround } from '@shared/readAlong'
+import { MineWordForm } from '../player/MineWordForm'
 import { HIGHLIGHT_COLORS, mergeRects, type HighlightColor, type PdfHighlight, type PdfRect, type PdfRef } from '@shared/pdf'
 import { errorMessage, queryKeys } from '../../lib/api'
 import { nextZoom, openPdf, PDF_TO_CSS, searchable } from '../../lib/pdf'
@@ -15,9 +17,22 @@ export interface PdfController {
 }
 
 type Popover =
-  | { kind: 'selection'; page: number; rects: PdfRect[]; text: string; x: number; y: number }
+  | { kind: 'selection'; page: number; rects: PdfRect[]; text: string; sentence: string; x: number; y: number }
+  | { kind: 'meaning'; word: string; sentence: string; x: number; y: number }
   | { kind: 'highlight'; highlight: PdfHighlight; x: number; y: number }
   | { kind: 'note'; page: number; quote: string; highlight: { rects: PdfRect[] } | null; x: number; y: number }
+
+/** Frase da página em que a seleção começa (cada linha da camada de texto é um elemento à parte). */
+function contextSentence(range: Range, pageEl: HTMLElement): string {
+  const walker = document.createTreeWalker(pageEl, NodeFilter.SHOW_TEXT)
+  let text = ''
+  let offset = 0
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node === range.startContainer) offset = text.length + range.startOffset
+    text += `${node.textContent} `
+  }
+  return sentenceAround(text, offset).replace(/\s+/g, ' ').slice(0, 600)
+}
 
 const highlightsKey = (ref: PdfRef) => ['pdf-highlights', ref.lessonId, ref.assetPath] as const
 
@@ -226,7 +241,7 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
       const text = selection.toString().replace(/\s+/g, ' ').trim()
       if (!rects.length || !text) return
       const last = range.getClientRects()[range.getClientRects().length - 1]
-      setPopover({ kind: 'selection', page: Number(pageNode.dataset.page), rects, text, ...position(last?.right ?? e.clientX, last?.bottom ?? e.clientY) })
+      setPopover({ kind: 'selection', page: Number(pageNode.dataset.page), rects, text, sentence: contextSentence(range, pageNode), ...position(last?.right ?? e.clientX, last?.bottom ?? e.clientY) })
       return
     }
     // Clique sem seleção: em cima de um grifo, abre as opções dele.
@@ -277,7 +292,11 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
       document.getElementById(`pdf-search-${pdfRef.lessonId}`)?.focus()
     } else if (!typing && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.ctrlKey && !e.altKey) {
       e.preventDefault()
+      // Com o áudio tocando ao lado, a seta é só do PDF (não avança o áudio).
+      e.stopPropagation()
       goTo(current + (e.key === 'ArrowRight' ? 1 : -1))
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.stopPropagation() // rola a página em vez de mexer no volume do player
     } else if (e.key === 'Escape' && popover) {
       e.stopPropagation()
       setPopover(null)
@@ -404,7 +423,7 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
             className="absolute z-20 rounded-lg border border-border bg-surface p-1.5 text-sm text-text shadow-xl"
             style={{ left: popover.x, top: popover.y + 8 }}
             // Os botões não podem tirar a seleção do texto; no campo da anotação, o clique precisa focar.
-            onMouseDown={(e) => popover.kind !== 'note' && e.preventDefault()}
+            onMouseDown={(e) => popover.kind !== 'note' && popover.kind !== 'meaning' && e.preventDefault()}
           >
             {popover.kind === 'selection' && (
               <div className="flex items-center gap-1">
@@ -430,6 +449,16 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
                 >
                   <NotebookPen size={14} /> Anotar
                 </button>
+                {/* Palavra ou expressão curta (dois cliques selecionam a palavra). */}
+                {popover.text.split(' ').length <= 6 && bareWord(popover.text) && (
+                  <button
+                    type="button"
+                    onClick={() => setPopover({ kind: 'meaning', word: bareWord(popover.text), sentence: popover.sentence, x: popover.x, y: popover.y })}
+                    className="inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-surface-2"
+                  >
+                    <BookA size={14} /> Significado
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -440,6 +469,18 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
                 >
                   <Copy size={14} /> Copiar
                 </button>
+              </div>
+            )}
+
+            {popover.kind === 'meaning' && (
+              <div className="w-80">
+                <MineWordForm
+                  key={`${popover.word}:${popover.sentence}`}
+                  mined={{ word: popover.word, sentence: popover.sentence, translation: null, timestampSec: null }}
+                  lessonId={pdfRef.lessonId}
+                  autoSuggest
+                  onClose={() => setPopover(null)}
+                />
               </div>
             )}
 

@@ -28,6 +28,8 @@ export interface QueueDeps {
  */
 export class MediaQueue {
   private jobs: MediaJob[] = []
+  /** Idioma pedido para uma tarefa (senão, o das Configurações). */
+  private languages = new Map<number, string>()
   private controllers = new Map<number, AbortController>()
   private nextId = 1
   private running = false
@@ -38,7 +40,7 @@ export class MediaQueue {
     return this.jobs.map((j) => ({ ...j }))
   }
 
-  enqueue(kind: MediaJobKind, lessonId: number): MediaJob {
+  enqueue(kind: MediaJobKind, lessonId: number, language?: string): MediaJob {
     const existing = this.jobs.find((j) => j.kind === kind && j.lessonId === lessonId && (j.status === 'queued' || j.status === 'running'))
     if (existing) return existing
     const lesson = this.deps.db.prepare("SELECT title, kind FROM lessons WHERE id = ?").get(lessonId) as { title: string; kind: string } | undefined
@@ -50,6 +52,7 @@ export class MediaQueue {
     if (kind === 'transcribe') this.transcriberConfig() // valida a configuração antes de entrar na fila
     const job: MediaJob = { id: this.nextId++, kind, lessonId, lessonTitle: lesson.title, status: 'queued', progress: 0, error: null }
     this.jobs.push(job)
+    if (language && /^[a-z]{2,3}$/.test(language)) this.languages.set(job.id, language)
     this.emit()
     void this.pump()
     return job
@@ -158,7 +161,7 @@ export class MediaQueue {
         }
         try {
           if (job.kind === 'convert') await this.convert(job.lessonId, onProgress, controller.signal)
-          else await this.transcribe(job.lessonId, onProgress, controller.signal)
+          else await this.transcribe(job.lessonId, onProgress, controller.signal, this.languages.get(job.id))
           job.status = 'done'
           job.progress = 1
         } catch (error) {
@@ -196,8 +199,12 @@ export class MediaQueue {
     if (previous) await rm(join(this.deps.convertedDir, previous.file), { force: true })
   }
 
-  private async transcribe(lessonId: number, onProgress: (p: number) => void, signal: AbortSignal) {
+  private async transcribe(lessonId: number, onProgress: (p: number) => void, signal: AbortSignal, language?: string) {
     const setup = this.transcriberConfig()
+    if (language) {
+      if (setup.provider === 'builtin') setup.language = language
+      else setup.config.language = language
+    }
     // A cópia convertida, se houver, é mais leve de ler; o áudio é o mesmo.
     const conversion = getConversion(this.deps.db, lessonId)
     const input = conversion ? join(this.deps.convertedDir, conversion.file) : ((await localLessonPath(this.deps.db, lessonId)) ?? lessonOriginalPath(this.deps.db, lessonId))

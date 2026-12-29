@@ -1,5 +1,4 @@
-import {
-  Activity,
+import { BookA, Activity,
   BookOpen,
   CalendarClock,
   ClipboardList,
@@ -11,8 +10,7 @@ import {
   Settings,
   Sparkles,
   StickyNote,
-  type LucideIcon
-} from 'lucide-react'
+  type LucideIcon } from 'lucide-react'
 import type { NavIcon as NavIconName } from '@shared/nav'
 
 const ICONS: Record<NavIconName, LucideIcon> = {
@@ -27,6 +25,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   notes: StickyNote,
   mindmap: GitFork,
   sparkles: Sparkles,
+  words: BookA,
   settings: Settings
 }
 

@@ -58,8 +58,10 @@ export async function readDriveTree(
         item.node.dirs.push(node)
         queue.push({ node, id: child.id, depth: item.depth + 1 })
       } else {
-        const cls = classify(child.name)
+        let cls = classify(child.name)
         if (cls === 'ignored') continue
+        // No Drive não dá para espiar o começo do arquivo: um .ts grande é vídeo, não código.
+        if (/\.ts$/i.test(child.name) && child.size >= 1024 * 1024) cls = 'video'
         const entry: FileEntry = { name: child.name, rel, cls, size: child.size, mtimeMs: child.modifiedMs }
         item.node.files.push(entry)
         remote.set(rel, { fileId: child.id, size: child.size, version: child.version })

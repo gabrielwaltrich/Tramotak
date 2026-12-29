@@ -18,6 +18,7 @@ export function useMediaJobs(): MediaJob[] {
         if (job.status === 'done' && before !== 'done') {
           void queryClient.invalidateQueries({ queryKey: ['lessons', job.lessonId] })
           void queryClient.invalidateQueries({ queryKey: ['transcript', job.lessonId] })
+          void queryClient.invalidateQueries({ queryKey: ['read-along', job.lessonId] })
           void queryClient.invalidateQueries({ queryKey: ['search'] })
         }
         seen.current.set(job.id, job.status)

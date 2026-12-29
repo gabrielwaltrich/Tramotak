@@ -40,6 +40,9 @@ export interface ProbeResult {
 const VIDEO_OK = new Set(['h264', 'vp8', 'vp9', 'av1'])
 const AUDIO_OK = new Set(['aac', 'mp3', 'opus', 'vorbis', 'flac'])
 const CONTAINER_OK = ['mov', 'mp4', 'webm', 'matroska']
+const AUDIO_ONLY_CONTAINER_OK = [...CONTAINER_OK, 'mp3', 'ogg', 'wav', 'flac', 'aac']
+
+export const isAudioPath = (path: string): boolean => /\.(mp3|m4a|wav|ogg|opus|flac|aac)$/i.test(path)
 
 export type ConversionPlan = 'none' | 'remux' | 'audio' | 'full'
 
@@ -47,6 +50,8 @@ export interface Compatibility {
   playable: boolean
   plan: ConversionPlan
   reason: string
+  /** O único obstáculo é o HEVC: toca direto quando o computador decodifica (quem sabe disso é a interface). */
+  hevcOnly?: boolean
 }
 
 /**
@@ -66,12 +71,23 @@ export function parseProbe(stderr: string): ProbeResult {
 }
 
 /** Decide o que fazer para o vídeo tocar no app, do mais barato ao mais caro. */
-export function compatibility(probe: ProbeResult): Compatibility {
+export function compatibility(probe: ProbeResult, audioOnly = false): Compatibility {
+  if (audioOnly) {
+    const codec = probe.audioCodec
+    const ok = codec !== null && (AUDIO_OK.has(codec) || codec.startsWith('pcm_'))
+    const container = probe.container?.split(',') ?? []
+    return ok && AUDIO_ONLY_CONTAINER_OK.some((c) => container.includes(c))
+      ? { playable: true, plan: 'none', reason: 'Compatível' }
+      : { playable: false, plan: 'none', reason: codec ? `Áudio em ${codec.toUpperCase()}, que o player não toca` : 'Nenhuma faixa de áudio encontrada' }
+  }
   const videoOk = probe.videoCodec !== null && VIDEO_OK.has(probe.videoCodec)
   const audioOk = probe.audioCodec === null || AUDIO_OK.has(probe.audioCodec)
   const containerOk = probe.container !== null && CONTAINER_OK.some((c) => probe.container!.split(',').includes(c))
   if (probe.videoCodec === null) return { playable: false, plan: 'none', reason: 'Nenhuma faixa de vídeo encontrada' }
-  if (!videoOk) return { playable: false, plan: 'full', reason: `Vídeo em ${probe.videoCodec.toUpperCase()}, que o player não toca` }
+  if (!videoOk) {
+    const hevcOnly = probe.videoCodec === 'hevc' && audioOk && containerOk
+    return { playable: false, plan: 'full', reason: `Vídeo em ${probe.videoCodec.toUpperCase()}, que o player não toca`, ...(hevcOnly && { hevcOnly }) }
+  }
   if (!audioOk) return { playable: false, plan: 'audio', reason: `Áudio em ${probe.audioCodec!.toUpperCase()}, que o player não toca` }
   if (!containerOk) return { playable: false, plan: 'remux', reason: `Formato ${probe.container ?? 'desconhecido'} não suportado` }
   return { playable: true, plan: 'none', reason: 'Compatível' }

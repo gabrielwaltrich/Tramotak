@@ -34,6 +34,7 @@ export function TranscriptPanel({ lessonId, getTime, onSeek }: { lessonId: numbe
     mutationFn: () => window.api.transcripts.delete(lessonId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['transcript', lessonId] })
+      void queryClient.invalidateQueries({ queryKey: ['read-along', lessonId] })
       void queryClient.invalidateQueries({ queryKey: ['lessons', lessonId] })
     }
   })

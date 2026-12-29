@@ -503,5 +503,18 @@ export const MIGRATIONS: string[] = [
   /* 19 — gatilhos de sync (db/syncTriggers.ts): `sync_id` nas tabelas sincronizáveis e registro das mudanças. */
   SYNC_TRIGGERS_SQL,
   /* 20 — ponto de partida do agendamento da carta (cartas importadas com estado sem revisões que o expliquem). */
-  SYNC_CARD_BASE_SQL
+  SYNC_CARD_BASE_SQL,
+  /* 21 — vocabulário: palavras novas guardadas durante o estudo, com a frase em que apareceram. */ `
+  CREATE TABLE words (
+    id            INTEGER PRIMARY KEY,
+    word          TEXT    NOT NULL,
+    word_key      TEXT    NOT NULL UNIQUE,  -- em minúsculas: a mesma palavra é guardada uma vez
+    meaning       TEXT    NOT NULL DEFAULT '',
+    sentence      TEXT    NOT NULL DEFAULT '',
+    lesson_id     INTEGER REFERENCES lessons(id) ON DELETE SET NULL,
+    timestamp_sec REAL,
+    learned       INTEGER NOT NULL DEFAULT 0,
+    created_at    INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+  `
 ]

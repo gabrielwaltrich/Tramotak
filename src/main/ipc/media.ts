@@ -1,10 +1,12 @@
-import { rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import type { Compatibility, MediaJobKind, WhisperModelId } from '@shared/media'
-import { downloadModel, installedModels, modelInfo, modelPath, whisperBinary } from '../media/whisperLocal'
+import { downloadModel, installedModels, modelInfo, modelPath, transcribeLocal, whisperBinary } from '../media/whisperLocal'
 import { IPC } from '@shared/ipc'
 import type { Database } from '../db/database'
+import { getSettings } from '../db/settings'
 import { lessonFilePath } from '../db/lessons'
 import { remoteFileOfLesson } from '../db/remote'
 import { courseVideoLessons, deleteTranscript, getConversion, getTranscript, setConversion } from '../db/media'
@@ -31,13 +33,37 @@ export function registerMediaIpc(db: Database, convertedDir: string): MediaQueue
   })
 
   ipcMain.handle(IPC.mediaJobs, () => queue.list())
-  ipcMain.handle(IPC.mediaEnqueue, (_e, kind: MediaJobKind, lessonId: number) => {
+  ipcMain.handle(IPC.mediaEnqueue, (_e, kind: MediaJobKind, lessonId: number, language?: unknown) => {
     if (kind !== 'convert' && kind !== 'transcribe') throw new Error('Tarefa inválida')
-    return queue.enqueue(kind, assertId(lessonId))
+    return queue.enqueue(kind, assertId(lessonId), typeof language === 'string' ? language : undefined)
   })
   ipcMain.handle(IPC.mediaCancel, (_e, id: number) => queue.cancel(assertId(id)))
   ipcMain.handle(IPC.mediaClearFinished, () => queue.clearFinished())
   ipcMain.handle(IPC.mediaCancelAll, () => queue.cancelAll())
+
+  // Shadowing: a gravação da voz só é reconhecida aqui no computador, nunca enviada a um serviço.
+  ipcMain.handle(IPC.mediaCheckSpeech, async (_e, audio: unknown, language: unknown) => {
+    if (!(audio instanceof Uint8Array) || !audio.length || audio.length > 20_000_000) throw new Error('Gravação inválida')
+    const program = binary()
+    const installed = await installedModels(modelsDir)
+    const chosen = getSettings(db).builtinWhisperModel
+    const model = installed.includes(chosen) ? chosen : installed[0]
+    if (!program || !model) throw new Error('Para conferir a sua fala, baixe um modelo em Configurações → Vídeo e transcrição')
+    const dir = await mkdtemp(join(tmpdir(), 'tramotak-fala-'))
+    try {
+      const file = join(dir, 'fala.webm')
+      await writeFile(file, audio)
+      const segments = await transcribeLocal(file, {
+        binary: program,
+        model: modelPath(modelsDir, model),
+        language: typeof language === 'string' && /^[a-z]{2,3}$/.test(language) ? language : '',
+        durationSec: null
+      })
+      return segments.map((s) => s.text).join(' ')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
 
   // ── Modelos do Whisper embutido ──
   let downloading: { model: WhisperModelId; controller: AbortController } | null = null
@@ -97,21 +123,28 @@ export function registerMediaIpc(db: Database, convertedDir: string): MediaQueue
   ipcMain.handle(IPC.mediaProbe, async (_e, lessonId: number): Promise<Compatibility & { converted: boolean }> => {
     const id = assertId(lessonId)
     // Vídeo no Drive: não dá para inspecionar sem baixar; deixa o player tentar e conta com o erro dele.
-    if (remoteFileOfLesson(db, id)) return { playable: true, reason: '', plan: 'none', converted: false } as Compatibility & { converted: boolean }
+    if (remoteFileOfLesson(db, id)) {
+      // Do Drive não se lê o formato antes de baixar; MPEG-TS é o caso certo de não tocar.
+      const { relPath } = db.prepare('SELECT rel_path AS relPath FROM lessons WHERE id = ?').get(id) as { relPath: string }
+      const ts = /\.ts$/i.test(relPath) && getConversion(db, id) === null
+      return ts
+        ? { playable: false, plan: 'remux', reason: 'Formato MPEG-TS não suportado', converted: false }
+        : { playable: true, plan: 'none', reason: '', converted: false }
+    }
     const info = await probe(lessonFilePath(db, id))
     return { ...info.compatibility, converted: getConversion(db, id) !== null }
   })
 
   /** Verifica todos os vídeos de um curso e devolve os que não tocam (e ainda não foram convertidos). */
   ipcMain.handle(IPC.mediaCheckCourse, async (_e, courseId: number) => {
-    const out: { lessonId: number; title: string; reason: string; plan: string }[] = []
+    const out: { lessonId: number; title: string; reason: string; plan: string; hevcOnly?: boolean }[] = []
     let checked = 0
     for (const lesson of courseVideoLessons(db, assertId(courseId))) {
       checked++
       if (lesson.convertedFile || remoteFileOfLesson(db, lesson.id)) continue
       try {
         const info = await probe(lessonFilePath(db, lesson.id))
-        if (!info.compatibility.playable) out.push({ lessonId: lesson.id, title: lesson.title, reason: info.compatibility.reason, plan: info.compatibility.plan })
+        if (!info.compatibility.playable) out.push({ lessonId: lesson.id, title: lesson.title, reason: info.compatibility.reason, plan: info.compatibility.plan, hevcOnly: info.compatibility.hevcOnly })
       } catch (error) {
         out.push({ lessonId: lesson.id, title: lesson.title, reason: error instanceof Error ? error.message : 'Ilegível', plan: 'none' })
       }

@@ -66,7 +66,7 @@ async function lessonRow(db: Database, lessonId: number) {
 }
 
 /** Primeira legenda que veio com o curso, em trechos com horário. */
-async function subtitleSegments(db: Database, lessonId: number): Promise<{ start: number; text: string }[]> {
+export async function subtitleSegments(db: Database, lessonId: number): Promise<{ start: number; text: string }[]> {
   const subtitles = db.prepare("SELECT id FROM lesson_assets WHERE lesson_id = ? AND kind = 'subtitle' ORDER BY lang IS NULL, id").all(lessonId) as { id: number }[]
   for (const s of subtitles) {
     const raw = await readText((await localAssetPath(db, s.id)) ?? assetFilePath(db, s.id)).catch(() => null)

@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { sep } from 'node:path'
-import { compatibility, parseProbe, progressFrom, type Compatibility, type ConversionPlan, type ProbeResult } from '@shared/media'
+import { existsSync } from 'node:fs'
+import { join, sep } from 'node:path'
+import { compatibility, isAudioPath, parseProbe, progressFrom, type Compatibility, type ConversionPlan, type ProbeResult } from '@shared/media'
 
 const require = createRequire(__filename)
 
@@ -9,9 +10,23 @@ import { DEFAULT_CONVERSION_ARGS } from '../db/settings'
 
 export { DEFAULT_CONVERSION_ARGS }
 
-/** Caminho do FFmpeg embutido (ffmpeg-static). No app empacotado, o binário fica fora do asar. */
+/**
+ * FFmpeg do Linux baixado por scripts/fetch-ffmpeg.sh (o do ffmpeg-static cai ao abrir MPEG-TS): nos recursos do app
+ * empacotado ou em build/ffmpeg no desenvolvimento e nos testes. `null` se não houver.
+ */
+function fetchedFfmpeg(): string | null {
+  if (process.platform !== 'linux') return null
+  const candidates = [
+    ...(process.resourcesPath ? [join(process.resourcesPath, 'ffmpeg', 'ffmpeg')] : []),
+    join(__dirname, '../../build/ffmpeg/ffmpeg'), // out/main
+    join(__dirname, '../../../build/ffmpeg/ffmpeg') // src/main/media (Vitest)
+  ]
+  return candidates.find((path) => existsSync(path)) ?? null
+}
+
+/** Caminho do FFmpeg embutido. No app empacotado, o do ffmpeg-static (Windows) fica fora do asar. */
 export function ffmpegPath(): string {
-  const path = process.env.TRAMOTAK_FFMPEG || (require('ffmpeg-static') as string | null)
+  const path = process.env.TRAMOTAK_FFMPEG || fetchedFfmpeg() || (require('ffmpeg-static') as string | null)
   if (!path) throw new Error('FFmpeg não disponível para este sistema')
   return path.replace(`app.asar${sep}`, `app.asar.unpacked${sep}`)
 }
@@ -65,13 +80,15 @@ export function probe(file: string, timeoutMs = 20_000): Promise<ProbeResult & {
       clearTimeout(timer)
       reject(error)
     })
-    child.on('close', () => {
+    child.on('close', (_code, signal) => {
       clearTimeout(timer)
+      // O FFmpeg do ffmpeg-static no Linux cai ao abrir MPEG-TS: sem isto viraria "nenhuma faixa de vídeo".
+      if (signal === 'SIGSEGV') return reject(new Error('O FFmpeg do app não conseguiu abrir este formato neste sistema'))
       if (/No such file|Invalid data found|could not find codec/i.test(stderr) && !/Stream #/.test(stderr)) {
         return reject(new Error('Arquivo de vídeo ilegível ou corrompido'))
       }
       const info = parseProbe(stderr)
-      resolve({ ...info, compatibility: compatibility(info) })
+      resolve({ ...info, compatibility: compatibility(info, isAudioPath(file)) })
     })
   })
 }

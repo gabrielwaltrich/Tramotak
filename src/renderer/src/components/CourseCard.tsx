@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router'
-import { MoreVertical, Pencil, RefreshCw, Trash2, FolderInput, ImagePlus, ImageOff } from 'lucide-react'
+import { MoreVertical, Pencil, RefreshCw, Trash2, FolderInput, ImagePlus, ImageOff, X } from 'lucide-react'
 import type { CourseSummary } from '@shared/course'
 import { formatDuration, percent, plural } from '@shared/format'
 import { mediaUrl } from '@shared/media'
@@ -46,7 +46,19 @@ export function CourseCard({ course, onEdit, onRevalidate, onRelocate, onDelete,
   const resume = () => navigate(course.resumeLessonId !== null ? `/lesson/${course.resumeLessonId}` : `/courses/${course.id}`)
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition hover:border-accent/50">
+    <article className="group relative flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition hover:border-accent/50">
+      {onDelete && (
+        // Atalho visível para remover; abre a mesma confirmação do menu (os arquivos do curso não são apagados).
+        <button
+          type="button"
+          onClick={onDelete}
+          aria-label={`Remover ${course.title}`}
+          title="Remover curso"
+          className="absolute top-2 right-2 z-10 grid size-7 place-items-center rounded-full bg-black/60 text-white opacity-0 transition hover:bg-black/85 focus-visible:opacity-100 group-hover:opacity-100"
+        >
+          <X size={15} />
+        </button>
+      )}
       {/* A capa só repete o botão do título logo abaixo: fora do teclado e dos leitores de tela para não ter dois "Abrir". */}
       <button type="button" onClick={open} className="text-left" tabIndex={-1} aria-hidden="true">
         {course.coverVersion !== null ? (

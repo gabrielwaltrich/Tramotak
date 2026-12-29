@@ -1,3 +1,4 @@
+import type { ReadAlongLine } from './readAlong'
 import type { TitleRules } from './titleRules'
 /** Tipos do domínio de cursos, compartilhados entre main e renderer. */
 
@@ -143,6 +144,37 @@ export interface LessonAssetView {
   lang: string | null
   /** URL no protocolo do app (legendas já chegam como WebVTT). */
   url: string
+}
+
+export interface AudioPdfChoice {
+  /** Caminho dentro do curso. */
+  relPath: string
+  name: string
+  /** Onde os grifos e anotações ficam: a aula dona do PDF e, se for anexo, o caminho dele. */
+  lessonId: number
+  assetPath: string | null
+  url: string
+}
+
+/** PDF que acompanha uma aula de áudio. */
+export interface AudioPdf {
+  selected: string | null
+  options: AudioPdfChoice[]
+}
+
+export interface ReadAlong {
+  /** De onde vêm os horários; `null` = a aula não tem transcrição nem legenda. */
+  timing: 'transcript' | 'subtitle' | 'lyrics' | null
+  lines: ReadAlongLine[]
+  /** Texto do curso em uso (caminho no curso); `null` = as próprias falas. */
+  selected: string | null
+  /** O texto escolhido não é o deste áudio. */
+  mismatch: boolean
+  /** Texto colado pela pessoa (selecionado = ':pasted'). */
+  pasted: string | null
+  /** Tradução colada pela pessoa (guia Tradução). */
+  pastedTranslation: string | null
+  options: { relPath: string; name: string }[]
 }
 
 export interface LessonNeighbor {

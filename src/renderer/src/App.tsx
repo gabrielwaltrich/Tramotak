@@ -11,6 +11,7 @@ import { SearchPalette } from './components/SearchPalette'
 import { WelcomeDialog } from './components/onboarding/WelcomeDialog'
 import { TopBar } from './components/TopBar'
 import { FlashcardsPage } from './routes/FlashcardsPage'
+import { WordsPage } from './routes/WordsPage'
 import { DeckPage } from './routes/DeckPage'
 import { StudyPage } from './routes/StudyPage'
 import { PlannerPage } from './routes/PlannerPage'
@@ -103,6 +104,7 @@ export function App() {
             <Route path="/courses/:id" element={<CourseDetailPage />} />
             <Route path="/lesson/:id" element={<PlayerPage />} />
             <Route path="/flashcards" element={<FlashcardsPage />} />
+            <Route path="/words" element={<WordsPage />} />
             <Route path="/flashcards/:id" element={<DeckPage />} />
             <Route path="/flashcards/:id/study" element={<StudyPage />} />
             <Route path="/questions" element={<QuestionsPage />} />

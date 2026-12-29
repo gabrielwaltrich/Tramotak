@@ -22,7 +22,8 @@ const api: TramotakApi = {
       ipcRenderer.on(IPC.mediaJobsChanged, listener)
       return () => ipcRenderer.removeListener(IPC.mediaJobsChanged, listener)
     },
-    enqueue: (kind, lessonId) => ipcRenderer.invoke(IPC.mediaEnqueue, kind, lessonId),
+    enqueue: (kind, lessonId, language) => ipcRenderer.invoke(IPC.mediaEnqueue, kind, lessonId, language),
+    checkSpeech: (audio, language) => ipcRenderer.invoke(IPC.mediaCheckSpeech, audio, language),
     cancel: (id) => ipcRenderer.invoke(IPC.mediaCancel, id),
     clearFinished: () => ipcRenderer.invoke(IPC.mediaClearFinished),
     probe: (lessonId) => ipcRenderer.invoke(IPC.mediaProbe, lessonId),
@@ -311,7 +312,22 @@ const api: TramotakApi = {
     get: (id) => ipcRenderer.invoke(IPC.lessonsGet, id),
     text: (id) => ipcRenderer.invoke(IPC.lessonsText, id),
     setFavorite: (id, value) => ipcRenderer.invoke(IPC.lessonsSetFavorite, id, value),
-    setDuration: (id, sec) => ipcRenderer.invoke(IPC.lessonsSetDuration, id, sec)
+    setDuration: (id, sec) => ipcRenderer.invoke(IPC.lessonsSetDuration, id, sec),
+    audioPdf: (id) => ipcRenderer.invoke(IPC.lessonsAudioPdf, id),
+    setAudioPdf: (id, relPath) => ipcRenderer.invoke(IPC.lessonsSetAudioPdf, id, relPath),
+    readAlong: (id) => ipcRenderer.invoke(IPC.lessonsReadAlong, id),
+    setReadAlongText: (id, relPath) => ipcRenderer.invoke(IPC.lessonsSetReadAlongText, id, relPath),
+    setPastedText: (id, text) => ipcRenderer.invoke(IPC.lessonsSetPastedText, id, text),
+    setPastedTranslation: (id, text) => ipcRenderer.invoke(IPC.lessonsSetPastedTranslation, id, text),
+    translations: (id) => ipcRenderer.invoke(IPC.aiTranslations, id),
+    translate: (id) => ipcRenderer.invoke(IPC.aiTranslate, id),
+    wordMeaning: (word, sentence) => ipcRenderer.invoke(IPC.aiWordMeaning, word, sentence)
+  },
+  words: {
+    list: () => ipcRenderer.invoke(IPC.wordsList),
+    save: (word) => ipcRenderer.invoke(IPC.wordsSave, word),
+    update: (id, patch) => ipcRenderer.invoke(IPC.wordsUpdate, id, patch),
+    delete: (id) => ipcRenderer.invoke(IPC.wordsDelete, id)
   },
   progress: {
     save: (update) => ipcRenderer.invoke(IPC.progressSave, update),

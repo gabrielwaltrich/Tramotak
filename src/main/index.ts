@@ -17,6 +17,7 @@ import { registerNotebookIpc } from './ipc/notebooks'
 import { registerMediaIpc } from './ipc/media'
 import { registerAiIpc } from './ipc/ai'
 import { registerPdfIpc } from './ipc/pdf'
+import { registerWordsIpc } from './ipc/words'
 import { registerBackupIpc } from './ipc/backup'
 import { createDriveRuntime, registerDriveIpc, type DriveRuntime } from './ipc/drive'
 import { pruneDriveCache, setDriveCacheDir } from './drive/cache'
@@ -220,6 +221,7 @@ app.whenReady().then(() => {
   const mediaQueue = registerMediaIpc(db, convertedDir)
   registerAiIpc(db)
   registerPdfIpc(db)
+  registerWordsIpc(db)
   folderBackup = new FolderBackup({ db, tmpDir: join(userData, 'backup-tmp') })
   setDriveCacheDir(join(userData, 'drive-cache'))
   void pruneDriveCache().catch(() => undefined)

@@ -34,6 +34,11 @@ describe('parseProbe e compatibilidade', () => {
     expect(compatibility(parseProbe('Input #0, matroska,webm, from x\n  Stream #0:0: Video: vp9'))).toMatchObject({ playable: true })
   })
 
+  it('marca quando só o HEVC impede de tocar', () => {
+    expect(compatibility(parseProbe(HEVC)).hevcOnly).toBe(true)
+    expect(compatibility(parseProbe(HEVC.replace('Audio: aac', 'Audio: ac3'))).hevcOnly).toBeUndefined()
+  })
+
   it('arquivo sem vídeo', () => {
     expect(compatibility(parseProbe('Input #0, mp3, from x\n  Stream #0:0: Audio: mp3'))).toMatchObject({ playable: false, plan: 'none' })
   })

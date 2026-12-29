@@ -16,7 +16,8 @@ import type { OnboardingView, SampleInfo } from './onboarding'
 import type { DriveBackupEntry, DriveBackupStatus, DriveFolderEntry, DriveRoot, DriveStatus, SyncStatus } from './drive'
 import type { BackupInfo, BackupListing, BackupPlace, FolderBackupStatus, ExportCatalog, ExportSelection, ImportRequest as PackageImportRequest, PackageImportResult, PackagePreview } from './backup'
 import type { AiGenerateRequest, AiGenerateResponse, AiLink, AiModelInfo, AiModels, AiProvider, AiSource, AiSourceRef, ChatMaterialInfo, ChatMessage, ChatSendRequest, CourseChatMaterial, CourseChatSendRequest } from './ai'
-import type {
+import type { NewWord, SavedWord } from './words'
+import type { AudioPdf, ReadAlong,
   SearchHit,
   DashboardData,
   Note,
@@ -109,6 +110,19 @@ export const IPC = {
   lessonsText: 'lessons:text',
   lessonsSetFavorite: 'lessons:setFavorite',
   lessonsSetDuration: 'lessons:setDuration',
+  lessonsAudioPdf: 'lessons:audioPdf',
+  lessonsSetAudioPdf: 'lessons:setAudioPdf',
+  lessonsReadAlong: 'lessons:readAlong',
+  lessonsSetReadAlongText: 'lessons:setReadAlongText',
+  lessonsSetPastedText: 'lessons:setPastedText',
+  lessonsSetPastedTranslation: 'lessons:setPastedTranslation',
+  wordsList: 'words:list',
+  wordsSave: 'words:save',
+  wordsUpdate: 'words:update',
+  wordsDelete: 'words:delete',
+  aiTranslations: 'ai:translations',
+  aiTranslate: 'ai:translate',
+  aiWordMeaning: 'ai:wordMeaning',
   progressSave: 'progress:save',
   progressSetCompleted: 'progress:setCompleted',
   filesOpenLesson: 'files:openLesson',
@@ -205,6 +219,7 @@ export const IPC = {
   mediaJobs: 'media:jobs',
   mediaJobsChanged: 'media:jobsChanged',
   mediaEnqueue: 'media:enqueue',
+  mediaCheckSpeech: 'media:checkSpeech',
   mediaCancel: 'media:cancel',
   mediaClearFinished: 'media:clearFinished',
   mediaProbe: 'media:probe',
@@ -501,11 +516,14 @@ export interface TramotakApi {
     jobs(): Promise<MediaJob[]>
     /** Avisa quando a fila muda (progresso, conclusão). Devolve o "desinscrever". */
     onJobs(callback: (jobs: MediaJob[]) => void): () => void
-    enqueue(kind: MediaJobKind, lessonId: number): Promise<MediaJob>
+    /** `language` (código ISO) vale só para esta transcrição; sem ele, o das Configurações. */
+    enqueue(kind: MediaJobKind, lessonId: number, language?: string): Promise<MediaJob>
+    /** O que foi dito na gravação (reconhecido no computador). */
+    checkSpeech(audio: Uint8Array, language: string): Promise<string>
     cancel(id: number): Promise<void>
     clearFinished(): Promise<void>
     probe(lessonId: number): Promise<Compatibility & { converted: boolean }>
-    checkCourse(courseId: number): Promise<{ checked: number; incompatible: { lessonId: number; title: string; reason: string; plan: string }[] }>
+    checkCourse(courseId: number): Promise<{ checked: number; incompatible: { lessonId: number; title: string; reason: string; plan: string; hevcOnly?: boolean }[] }>
     removeConversion(lessonId: number): Promise<void>
     /** Aulas de vídeo do curso sem transcrição. */
     untranscribed(courseId: number): Promise<number>
@@ -735,6 +753,30 @@ export interface TramotakApi {
     text(id: number): Promise<LessonText>
     setFavorite(id: number, value: boolean): Promise<void>
     setDuration(id: number, durationSec: number): Promise<void>
+    /** PDF que acompanha uma aula de áudio e os que dá para escolher. */
+    audioPdf(id: number): Promise<AudioPdf>
+    /** `null` = nenhum. */
+    setAudioPdf(id: number, relPath: string | null): Promise<void>
+    /** Frases da aula com o horário em que são faladas. */
+    readAlong(id: number): Promise<ReadAlong>
+    /** `null` = usar a própria transcrição ou legenda. */
+    setReadAlongText(id: number, relPath: string | null): Promise<void>
+    /** Letra ou texto colado, alinhado com a transcrição; vazio apaga. */
+    setPastedText(id: number, text: string): Promise<void>
+    setPastedTranslation(id: number, text: string): Promise<void>
+    /** Traduções já guardadas, na ordem das frases (`null` = falta). */
+    translations(id: number): Promise<(string | null)[]>
+    /** Traduz pela IA as que faltam. */
+    translate(id: number): Promise<(string | null)[]>
+    /** Significado de uma palavra na frase, em português. */
+    wordMeaning(word: string, sentence: string): Promise<string>
+  }
+  /** Vocabulário: as palavras novas guardadas. */
+  words: {
+    list(): Promise<SavedWord[]>
+    save(word: NewWord): Promise<void>
+    update(id: number, patch: { meaning?: string; learned?: boolean }): Promise<void>
+    delete(id: number): Promise<void>
   }
   progress: {
     save(update: ProgressUpdate): Promise<void>

@@ -1,4 +1,4 @@
-import { readdir, stat } from 'node:fs/promises'
+import { open, readdir, stat } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type {
   Numbering,
@@ -10,7 +10,7 @@ import type {
   ScanStats,
   ScanWarning
 } from '@shared/course'
-import { classify, RISKY_VIDEO_EXTS, type FileClass } from './files'
+import { classify, isMpegTs, RISKY_VIDEO_EXTS, type FileClass } from './files'
 import { naturalCompare } from './naturalSort'
 import { matchSubtitle } from './subtitles'
 import { cleanTitle } from './titles'
@@ -37,7 +37,21 @@ export interface DirNode {
 
 const joinRel = (parent: string, name: string) => (parent ? `${parent}/${name}` : name)
 const baseName = (name: string) => name.slice(0, name.length - extname(name).length)
-const isLessonFile = (f: FileEntry) => f.cls === 'video' || f.cls === 'text' || f.cls === 'document'
+const isLessonFile = (f: FileEntry) => f.cls === 'video' || f.cls === 'audio' || f.cls === 'text' || f.cls === 'document'
+
+async function sniffMpegTs(file: string): Promise<boolean> {
+  let handle
+  try {
+    handle = await open(file, 'r')
+    const head = Buffer.alloc(377)
+    const { bytesRead } = await handle.read(head, 0, head.length, 0)
+    return isMpegTs(head.subarray(0, bytesRead))
+  } catch {
+    return false
+  } finally {
+    await handle?.close()
+  }
+}
 
 async function readTree(abs: string, rel: string, name: string, warnings: ScanWarning[]): Promise<DirNode> {
   const node: DirNode = { name, rel, dirs: [], files: [] }
@@ -57,8 +71,9 @@ async function readTree(abs: string, rel: string, name: string, warnings: ScanWa
         if (entry.name.startsWith('.')) return
         node.dirs.push(await readTree(childAbs, childRel, entry.name, warnings))
       } else if (entry.isFile()) {
-        const cls = classify(entry.name)
+        let cls = classify(entry.name)
         if (cls === 'ignored') return
+        if (extname(entry.name).toLowerCase() === '.ts' && (await sniffMpegTs(childAbs))) cls = 'video'
         const info = await stat(childAbs)
         node.files.push({ name: entry.name, rel: childRel, cls, size: info.size, mtimeMs: Math.trunc(info.mtimeMs) })
       }
@@ -108,12 +123,16 @@ function lessonFromFolder(dir: DirNode, numbering: Numbering): ScannedLesson {
 function lessonsFromFiles(files: FileEntry[], numbering: Numbering): { name: string; lesson: ScannedLesson }[] {
   const videos = files.filter((f) => f.cls === 'video')
   const videoBases = new Map(videos.map((v) => [baseName(v.name), v]))
-  const assetsByVideo = new Map<FileEntry, ScannedAsset[]>(videos.map((v) => [v, []]))
+  // Áudio com o mesmo nome de um vídeo é anexo dele; sozinho, é uma aula e também pode ter legenda.
+  const audios = files.filter((f) => f.cls === 'audio' && !videoBases.has(baseName(f.name)))
+  const media = [...videos, ...audios]
+  const mediaBases = new Map(media.map((m) => [baseName(m.name), m]))
+  const assetsByVideo = new Map<FileEntry, ScannedAsset[]>(media.map((m) => [m, []]))
   const out: { name: string; lesson: ScannedLesson }[] = []
 
   for (const f of files) {
     if (f.cls === 'subtitle') {
-      for (const [base, video] of videoBases) {
+      for (const [base, video] of mediaBases) {
         const lang = matchSubtitle(base, f.name)
         if (lang !== undefined) {
           assetsByVideo.get(video)!.push({ kind: 'subtitle', relPath: f.rel, lang })
@@ -122,7 +141,7 @@ function lessonsFromFiles(files: FileEntry[], numbering: Numbering): { name: str
       }
       continue // legenda sem vídeo correspondente é descartada
     }
-    if (f.cls === 'document' || f.cls === 'text') {
+    if (f.cls === 'document' || f.cls === 'text' || f.cls === 'audio') {
       const owner = videoBases.get(baseName(f.name))
       if (owner) {
         assetsByVideo.get(owner)!.push({ kind: 'attachment', relPath: f.rel, lang: null })
@@ -135,7 +154,7 @@ function lessonsFromFiles(files: FileEntry[], numbering: Numbering): { name: str
       lesson: {
         title: cleanTitle(f.name, numbering),
         relPath: f.rel,
-        kind: f.cls === 'video' ? 'video' : f.cls === 'text' ? 'text' : 'document',
+        kind: f.cls === 'video' || f.cls === 'audio' ? 'video' : f.cls === 'text' ? 'text' : 'document',
         size: f.size,
         mtimeMs: f.mtimeMs,
         assets: []
@@ -144,7 +163,7 @@ function lessonsFromFiles(files: FileEntry[], numbering: Numbering): { name: str
   }
 
   for (const item of out) {
-    const video = videos.find((v) => v.rel === item.lesson.relPath)
+    const video = media.find((v) => v.rel === item.lesson.relPath)
     if (video) item.lesson.assets = assetsByVideo.get(video)!
   }
   return out
@@ -242,7 +261,7 @@ function collectStats(result: Pick<ScanResult, 'lessons' | 'modules'>, tree: Dir
 function collectFileWarnings(root: string, result: Pick<ScanResult, 'lessons' | 'modules'>, warnings: ScanWarning[]) {
   const visit = (lessons: ScannedLesson[]) => {
     for (const l of lessons) {
-      if (l.kind === 'video' && RISKY_VIDEO_EXTS.has(extname(l.relPath).toLowerCase())) {
+      if (l.kind === 'video' && (RISKY_VIDEO_EXTS.has(extname(l.relPath).toLowerCase()) || /\.ts$/i.test(l.relPath))) {
         warnings.push({ code: 'maybe-unsupported', message: 'Formato de vídeo que pode não tocar no player', relPath: l.relPath })
       }
       for (const rel of [l.relPath, ...l.assets.map((a) => a.relPath)]) {

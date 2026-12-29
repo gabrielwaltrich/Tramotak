@@ -51,6 +51,9 @@ const TYPES: Record<string, string> = {
   '.m4a': 'audio/mp4',
   '.wav': 'audio/wav',
   '.ogg': 'audio/ogg',
+  '.opus': 'audio/ogg',
+  '.flac': 'audio/flac',
+  '.aac': 'audio/aac',
   '.wasm': 'application/wasm'
 }
 

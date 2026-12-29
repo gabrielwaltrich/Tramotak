@@ -456,7 +456,7 @@ test('anotações: todas num lugar só, busca e envio para um caderno com horár
   await app.close()
 })
 
-test('vídeo HEVC: o player detecta, oferece conversão e passa a mostrar a imagem', async () => {
+test('vídeo HEVC: o player detecta, converte sozinho e passa a mostrar a imagem', async () => {
   // Vídeo HEVC gerado na hora com o FFmpeg embutido
   const { execFileSync } = await import('node:child_process')
   const { mkdirSync } = await import('node:fs')
@@ -473,8 +473,7 @@ test('vídeo HEVC: o player detecta, oferece conversão e passa a mostrar a imag
   await page.evaluate((id) => (location.hash = `#/lesson/${id}`), lessonId)
 
   // Sem a verificação, o Chromium tocaria só o áudio com tela preta, sem erro nenhum
-  await expect(page.getByText('Vídeo em HEVC, que o player não toca')).toBeVisible()
-  await page.getByRole('button', { name: 'Converter para tocar aqui' }).click()
+  // Sem clicar em nada: a conversão começa sozinha
   const video = page.locator('video')
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 60_000 }).toBe(320)
   await expect(page.getByText('Este vídeo não pode ser reproduzido aqui')).toHaveCount(0)
@@ -888,6 +887,14 @@ test('PDF no leitor do app: busca, grifo, anotação na página, conclusão no f
     await expect(reader.getByText('1 página')).toBeVisible()
     const hit = page.locator('[data-page="2"] .textLayer span.tk-hit').first()
     await expect(hit).toBeVisible()
+
+    // Significado de uma palavra: dois cliques nela (sem IA configurada, a pessoa escreve)
+    await page.locator('[data-page="2"] .textLayer span.tk-hit').first().dblclick({ position: { x: 12, y: 5 } })
+    await page.getByRole('button', { name: 'Significado' }).click()
+    const meaning = page.getByRole('form', { name: 'Minerar palavra' })
+    await expect(meaning.locator('strong')).toHaveText(/\w+/)
+    await meaning.getByRole('button', { name: 'Fechar' }).click()
+    await page.evaluate(() => window.getSelection()?.removeAllRanges())
 
     // Selecionar o trecho e grifar
     const box = (await hit.boundingBox())!
@@ -1399,6 +1406,110 @@ test('exportar para o Anki: .apkg pela tela, texto com cabeçalhos, e o pacote v
   }
 })
 
+test('ler junto: frases do texto do curso com o horário da legenda, clique para ouvir e ditado', async () => {
+  const { writeFile } = await import('node:fs/promises')
+  const module = join(coursePath, '01. Primeiro módulo')
+  const srt = join(module, '01. Boas-vindas.pt-BR.srt')
+  const original = await readFile(srt, 'utf8')
+  await writeFile(srt, '1\n00:00:01,000 --> 00:00:04,000\nthe day of the ded.\n\n2\n00:00:05,000 --> 00:00:09,000\nthere are people everywhere.\n')
+  const { createServer } = await import('node:http')
+  const server = createServer(async (req, res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    const lines = Object.keys(JSON.parse(JSON.parse(body).messages.at(-1).content))
+    const content = JSON.stringify(Object.fromEntries(lines.map((n) => [n, `tradução ${n}`])))
+    res.end(JSON.stringify({ message: { content }, done: true }))
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const port = (server.address() as { port: number }).port
+  const { app, page } = await launch()
+  try {
+    await page.evaluate((url) => window.api.settings.update({ aiProvider: 'ollama', ollamaUrl: url, aiModels: { gemini: 'g', openrouter: 'o', ollama: 'modelo-teste', anthropic: 'a', openai: 'x' } }), `http://127.0.0.1:${port}`)
+    await page.getByRole('link', { name: 'Meus Cursos' }).click()
+    await page.getByRole('button', { name: /^Curso E2E/ }).click()
+    await page.getByRole('link', { name: /Boas-vindas/ }).click()
+    await page.getByRole('tab', { name: 'Ler junto' }).click()
+
+    const panel = page.getByRole('tabpanel')
+    const second = panel.getByRole('button', { name: /^there are people everywhere\./ })
+    await second.click()
+    await expect(second).toHaveAttribute('aria-current', 'true')
+    const video = page.locator('video')
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThanOrEqual(5)
+
+    await panel.getByRole('button', { name: 'Tradução por IA' }).click()
+    await expect(panel.getByText('tradução 2')).toBeVisible()
+
+    // Minerar: a carta leva a palavra, a frase e a tradução
+    await panel.getByRole('button', { name: 'Minerar palavras' }).click()
+    await panel.getByRole('button', { name: 'everywhere.' }).click()
+    const form = panel.getByRole('form', { name: 'Minerar palavra' })
+    await form.getByRole('textbox', { name: 'Significado' }).fill('em todo lugar')
+    await form.getByRole('button', { name: 'Criar flashcard' }).click()
+    await expect(page.getByText('Flashcard criado no baralho do curso')).toBeVisible()
+    await expect(form).toBeHidden()
+
+    // Palavra nova: guarda no Vocabulário
+    await panel.getByRole('button', { name: 'people', exact: true }).click()
+    await form.getByRole('button', { name: 'Palavra nova' }).click()
+    await expect(form).toBeHidden()
+    await panel.getByRole('button', { name: 'Minerar palavras' }).click()
+    const nav = page.getByRole('navigation', { name: 'Principal' })
+    await nav.getByRole('link', { name: 'Vocabulário' }).click()
+    await expect(page.getByText('1 palavra nova')).toBeVisible()
+    await page.getByRole('button', { name: 'Já aprendi' }).click()
+    await expect(page.getByText('0 palavras novas')).toBeVisible()
+    await page.goBack()
+    await page.getByRole('tab', { name: 'Ler junto' }).click()
+
+    await second.click()
+    await panel.getByRole('button', { name: 'Ditado' }).click()
+    await panel.getByRole('textbox', { name: 'Ditado' }).fill('there are people')
+    await panel.getByRole('button', { name: 'Conferir' }).click()
+    await expect(panel.getByRole('status')).toContainText('75%')
+
+    // Letra colada: substitui o texto transcrito e mantém os horários
+    await panel.getByRole('button', { name: 'Ditado' }).click()
+    await panel.getByRole('button', { name: 'Colar letra' }).click()
+    await expect(panel.getByRole('link', { name: /letras\.mus\.br/ })).toHaveAttribute('href', /letras\.mus\.br\/\?q=Boas/)
+    await panel.getByRole('textbox', { name: 'Letra ou texto' }).fill('The day of the dead\nThere are people everywhere')
+    await panel.getByRole('button', { name: 'Usar este texto' }).click()
+    await expect(panel.getByRole('button', { name: /^The day of the dead/ })).toBeEnabled()
+    await expect(panel.getByRole('combobox', { name: 'Texto' })).toHaveValue(':pasted')
+
+    // Guia Tradução: o português colado fica separado do inglês
+    await page.getByRole('tab', { name: 'Tradução' }).click()
+    await panel.getByRole('textbox', { name: 'Tradução' }).fill('O dia dos mortos\nHá gente em todo lugar')
+    await panel.getByRole('button', { name: 'Salvar tradução' }).click()
+    await expect(panel.getByText('Há gente em todo lugar')).toBeVisible()
+    await page.getByRole('tab', { name: 'Ler junto' }).click()
+
+    // Shadowing: ouve a frase, grava a repetição e confere. O microfone é de mentira (um tom gerado).
+    await page.evaluate(() => {
+      navigator.mediaDevices.getUserMedia = async () => {
+        const audio = new AudioContext()
+        const tone = audio.createOscillator()
+        const out = audio.createMediaStreamDestination()
+        tone.connect(out)
+        tone.start()
+        return out.stream
+      }
+    })
+    await panel.getByRole('button', { name: 'Shadowing' }).click()
+    await panel.getByRole('button', { name: 'Começar' }).click()
+    await expect(panel.getByRole('status')).toHaveText('Sua vez: repita', { timeout: 20_000 })
+    await expect(panel.getByRole('button', { name: 'Repetir', exact: true })).toBeVisible({ timeout: 20_000 })
+    await expect(panel.getByRole('button', { name: 'Minha voz' })).toBeVisible()
+    await panel.getByRole('button', { name: 'Conferir fala' }).click()
+    await expect(panel.getByText(/baixe um modelo em Configurações/)).toBeVisible()
+  } finally {
+    await page.evaluate(() => window.api.settings.update({ aiProvider: 'none' })).catch(() => undefined)
+    await app.close()
+    server.close()
+    await writeFile(srt, original)
+  }
+})
+
 test('acessibilidade: nenhuma violação séria (axe) nas telas principais', async () => {
   const { page, app } = await launch()
   try {
@@ -1411,7 +1522,7 @@ test('acessibilidade: nenhuma violação séria (axe) nas telas principais', asy
       return { course: courses[0].id, lesson: lesson?.id, deck: decks[0]?.id, bank: banks[0]?.id }
     })
     const routes = ['/', '/courses', `/courses/${ids.course}`, `/lesson/${ids.lesson}`, '/flashcards', `/flashcards/${ids.deck}`,
-      '/questions', `/questions/${ids.bank}`, '/notes', '/notebooks', '/mindmaps', '/planner', '/progress', '/ai', '/settings']
+      '/questions', `/questions/${ids.bank}`, '/words', '/notes', '/notebooks', '/mindmaps', '/planner', '/progress', '/ai', '/settings']
     const found: string[] = []
     for (const route of routes) {
       await page.evaluate((r) => { location.hash = '#' + r }, route)

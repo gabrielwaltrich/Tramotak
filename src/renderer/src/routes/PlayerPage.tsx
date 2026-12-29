@@ -3,12 +3,16 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, BookOpen, Check, ChevronLeft, ChevronRight, ExternalLink, ListChecks, Loader2, Sparkles, Star } from 'lucide-react'
 import type { LessonAssetView, LessonView } from '@shared/course'
+import { isAudioPath } from '@shared/media'
 import { isPdfPath } from '@shared/pdf'
+import { AudioPdfPanel } from '../components/player/AudioPdfPanel'
 import { errorMessage, queryKeys } from '../lib/api'
 import { VideoPlayer } from '../components/player/VideoPlayer'
 import { TextLesson } from '../components/player/TextLesson'
 import { DocumentLesson } from '../components/player/DocumentLesson'
 import { LessonSidebar } from '../components/player/LessonSidebar'
+import { ReadAlongPanel } from '../components/player/ReadAlongPanel'
+import { TranslationPanel } from '../components/player/TranslationPanel'
 import { NotesPanel } from '../components/player/NotesPanel'
 import { TranscriptPanel } from '../components/player/TranscriptPanel'
 import { LessonChat } from '../components/ai/LessonChat'
@@ -44,7 +48,7 @@ function LessonPlayer({ lessonId, startAt, startPage, startAsset }: { lessonId: 
   const videoRef = useRef<HTMLVideoElement>(null)
   const [autoplay, setAutoplay] = useState(playerPrefs.autoplay)
   const [countdown, setCountdown] = useState<number | null>(null)
-  const [tab, setTab] = useState<'notes' | 'transcript' | 'ai' | 'attachments'>('notes')
+  const [tab, setTab] = useState<'notes' | 'readalong' | 'translation' | 'transcript' | 'ai' | 'attachments'>('notes')
   // Revisão pós-aula: oferta depois de concluir e a janela das perguntas.
   const [offer, setOffer] = useState(false)
   const [reviewOpen, setReviewOpen] = useState(false)
@@ -230,6 +234,8 @@ function LessonPlayer({ lessonId, startAt, startPage, startAsset }: { lessonId: 
           )}
         </div>
 
+        {isAudioPath(l.relPath) && <AudioPdfPanel lessonId={l.id} />}
+
         <div className="mt-4 flex flex-wrap items-start gap-3">
           <div className="min-w-64 flex-1">
             {l.moduleTitle && <p className="text-xs text-muted">{l.moduleTitle}</p>}
@@ -332,7 +338,13 @@ function LessonPlayer({ lessonId, startAt, startPage, startAsset }: { lessonId: 
             {(
               [
                 ['notes', `Anotações (${notes.data?.length ?? 0})`],
-                ...(isVideo ? [['transcript', 'Transcrição']] : []),
+                ...(isVideo
+                  ? [
+                      ['readalong', 'Ler junto'],
+                      ['translation', 'Tradução'],
+                      ['transcript', 'Transcrição']
+                    ]
+                  : []),
                 ...(isVideo || l.kind === 'text' || isPdf ? [['ai', 'Perguntar à IA']] : []),
                 ...(attachments.length > 0 ? [['attachments', `Anexos (${attachments.length})`]] : [])
               ] as [typeof tab, string][]
@@ -352,7 +364,11 @@ function LessonPlayer({ lessonId, startAt, startPage, startAsset }: { lessonId: 
             ))}
           </div>
           <div role="tabpanel" className="p-3">
-            {tab === 'transcript' && isVideo ? (
+            {tab === 'translation' && isVideo ? (
+              <TranslationPanel key={l.id} lessonId={l.id} title={l.title} />
+            ) : tab === 'readalong' && isVideo ? (
+              <ReadAlongPanel key={l.id} lessonId={l.id} title={l.title} videoRef={videoRef} />
+            ) : tab === 'transcript' && isVideo ? (
               <TranscriptPanel lessonId={l.id} getTime={getTime} onSeek={seek} />
             ) : tab === 'ai' ? (
               <LessonChat

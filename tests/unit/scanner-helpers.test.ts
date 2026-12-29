@@ -56,6 +56,7 @@ describe('classify', () => {
     ['aula.srt', 'subtitle'],
     ['notas.md', 'text'],
     ['slides.pdf', 'document'],
+    ['podcast.mp3', 'audio'],
     ['.DS_Store', 'ignored'],
     ['Thumbs.db', 'ignored'],
     ['~$rascunho.docx', 'ignored'],

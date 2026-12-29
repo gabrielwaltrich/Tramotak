@@ -11,6 +11,7 @@ export type NavIcon =
   | 'notes'
   | 'mindmap'
   | 'sparkles'
+  | 'words'
   | 'settings'
 
 export interface NavItem {
@@ -25,6 +26,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/courses', label: 'Meus Cursos', icon: 'book' },
   { path: '/notes', label: 'Anotações', icon: 'notes' },
   { path: '/flashcards', label: 'Flashcards', icon: 'layers' },
+  { path: '/words', label: 'Vocabulário', icon: 'words' },
   { path: '/questions', label: 'Questões', icon: 'clipboard' },
   { path: '/planner', label: 'Planner', icon: 'calendar' },
   { path: '/progress', label: 'Progresso', icon: 'activity' },

@@ -49,7 +49,7 @@ O macOS deixou de ser suportado a partir da 0.6.0; a 0.5.0 foi a última versão
 
 **Ubuntu 24.04+ e AppImage:** a proteção AppArmor pode impedir o sandbox do Chromium. Prefira o `.deb`, ou rode o AppImage com `--no-sandbox`.
 
-**Formatos de vídeo:** o player toca o que o Chromium suporta (H.264, VP8/VP9, AV1 em `.mp4`/`.webm`/`.mkv`). Vídeos em HEVC/H.265, `.avi`, `.wmv` e afins são detectados e podem ser convertidos pelo FFmpeg embutido, em uma cópia na pasta do app (os arquivos do curso não são alterados).
+**Formatos de vídeo:** o player toca o que o Chromium suporta (H.264, VP8/VP9, AV1 em `.mp4`/`.webm`/`.mkv`). Vídeos em HEVC/H.265, `.avi`, `.wmv` e afins são detectados e podem ser convertidos pelo FFmpeg embutido (no Linux, o do [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), baixado por `scripts/fetch-ffmpeg.sh`), em uma cópia na pasta do app (os arquivos do curso não são alterados).
 
 **Transcrição:** opcional, em Configurações → Vídeo e transcrição. **No computador (grátis):** o Whisper vem embutido; baixe um modelo pelo app (57 MB a 547 MB) e transcreva sem internet nem chave. Também dá para usar o Groq (nuvem, com a sua chave) ou um servidor Whisper compatível com a API da OpenAI. Dá para transcrever o curso inteiro de uma vez (botão "Transcrever curso").
 
