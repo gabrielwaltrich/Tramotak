@@ -28,6 +28,7 @@ const WARNING_LABEL: Record<ScanWarning['code'], string> = {
   empty: 'Nenhuma aula encontrada',
   'maybe-unsupported': 'Vídeos que podem não tocar',
   flattened: 'Subpastas juntadas no nível acima',
+  wrapper: 'Pasta de fora do curso',
   'long-path': 'Caminhos longos (podem falhar no Windows)',
   unreadable: 'Pastas sem permissão de leitura'
 }

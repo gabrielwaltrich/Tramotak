@@ -39,7 +39,7 @@ const joinRel = (parent: string, name: string) => (parent ? `${parent}/${name}` 
 const baseName = (name: string) => name.slice(0, name.length - extname(name).length)
 const isLessonFile = (f: FileEntry) => f.cls === 'video' || f.cls === 'audio' || f.cls === 'text' || f.cls === 'document'
 
-async function sniffMpegTs(file: string): Promise<boolean> {
+export async function sniffMpegTs(file: string): Promise<boolean> {
   let handle
   try {
     handle = await open(file, 'r')
@@ -199,6 +199,21 @@ function deepestLessonLevel(dir: DirNode, level: number): number {
   return deepest
 }
 
+/**
+ * Pasta escolhida um nível acima do curso: se ela só tem uma subpasta e o curso não cabe em módulo → submódulo,
+ * o módulo começa dentro dela. Os caminhos das aulas não mudam.
+ */
+function skipWrappers(tree: DirNode, warnings: ScanWarning[]): DirNode {
+  let root = tree
+  while (!root.files.some(isLessonFile) && deepestLessonLevel(root, 0) > MAX_DEPTH) {
+    const inside = root.dirs.filter(hasLessons)
+    if (inside.length !== 1) break
+    root = inside[0]
+    warnings.push({ code: 'wrapper', message: 'Pasta que só guarda o curso: os módulos começam dentro dela', relPath: root.rel })
+  }
+  return root
+}
+
 function buildModule(
   dir: DirNode,
   level: number,
@@ -286,14 +301,15 @@ export async function scanCourse(root: string, options: ScanOptions): Promise<Sc
 /** Monta o curso a partir de uma árvore já lida (do disco ou do Google Drive). `root` só serve ao aviso de caminho longo. */
 export function scanTree(tree: DirNode, root: string, options: ScanOptions, warnings: ScanWarning[] = []): ScanResult {
   const collapse = options.structure === 'auto'
+  const top = skipWrappers(tree, warnings)
 
   const maxDepth =
     options.structure === 'flat' ? 0
     : options.structure === 'modules' ? 1
     : options.structure === 'submodules' ? 2
-    : Math.min(Math.max(deepestLessonLevel(tree, 0), 0), MAX_DEPTH)
+    : Math.min(Math.max(deepestLessonLevel(top, 0), 0), MAX_DEPTH)
 
-  const rootModule = buildModule(tree, 0, maxDepth, options.numbering, collapse, warnings)
+  const rootModule = buildModule(top, 0, maxDepth, options.numbering, collapse, warnings)
   const result = { lessons: rootModule.lessons, modules: rootModule.children }
 
   collectFileWarnings(root, result, warnings)

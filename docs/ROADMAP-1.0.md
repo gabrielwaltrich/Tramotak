@@ -115,6 +115,7 @@ Prioridades revistas em 17/10/2026, depois do levantamento de apps parecidos e d
 - 🚧 **v0.10.4 (beta):** lixeira de anotações e correções dos testes do dono.
 - 🚧 **v0.10.5 (beta):** anotações formatadas ao vivo, ditado progressivo e `.ts` automático.
 - 🚧 **v0.10.6 (beta):** organizar pastas, bandeja e início automático, cores de legenda.
+- 🚧 **v0.10.7 (beta):** pastas do curso como no computador e aulas `.ts` antigas.
 
 ## 1.0.0 ⬜
 - Correções do beta.

@@ -1,4 +1,5 @@
 import { readFile, stat } from 'node:fs/promises'
+import { repairTsLesson } from '../scanner/repairTs'
 import { extname } from 'node:path'
 import { ipcMain, shell } from 'electron'
 import type { ProgressUpdate } from '@shared/course'
@@ -34,7 +35,10 @@ async function openPath(path: string) {
 }
 
 export function registerLessonIpc(db: Database): void {
-  ipcMain.handle(IPC.lessonsGet, (_e, id: number) => getLessonView(db, assertId(id)))
+  ipcMain.handle(IPC.lessonsGet, async (_e, id: number) => {
+    await repairTsLesson(db, assertId(id))
+    return getLessonView(db, id)
+  })
 
   ipcMain.handle(IPC.lessonsText, async (_e, id: number) => {
     const lessonId = assertId(id)

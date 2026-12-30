@@ -38,6 +38,7 @@ export type ScanWarningCode =
   | 'empty'
   | 'maybe-unsupported'
   | 'flattened'
+  | 'wrapper'
   | 'long-path'
   | 'unreadable'
 

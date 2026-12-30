@@ -6,6 +6,7 @@
 - **v0.10.4 (pré-lançamento):** lixeira de anotações (migration 24), arrastar cursos no Início e correções da janela flutuante. Ideia em aberto: dicionário offline (FreeDict) para palavra solta.
 - **v0.10.5 (pré-lançamento):** editor de anotações com formatação visível (`RichEditor.tsx`), ditado com palavras escondidas e `.ts` convertido sozinho.
 - **v0.10.6 (pré-lançamento):** Organizar pastas no curso, iniciar com o computador, bandeja (`system.ts`), cores de legenda, botão da beta e link de anotação até o grifo. Falta validar em app instalado o início automático, a bandeja e o botão da beta.
+- **v0.10.7 (pré-lançamento):** pasta de fora do curso pulada (`skipWrappers`) e aula `.ts` antiga consertada ao abrir (`scanner/repairTs.ts`). Falta o dono confirmar com os cursos dele.
 - **v0.10.2 (pré-lançamento):** legenda em português no vídeo, escolha da IA e percentual na tradução, shadowing manual, destaques e anotações editáveis no PDF, migration 22 (áudio antigo toca no player). Ideia em aberto: acender palavra por palavra (exige horários por palavra).
 - **v0.10.1 (pré-lançamento):** tradução por IA com contexto, glossário por aula e "Refazer tradução". A qualidade com um modelo real ainda não foi avaliada.
 - **v0.10.0 (pré-lançamento):** áudio como aula, PDF ao lado, Ler junto, shadowing, tradução e Vocabulário (migration 21, só no desktop, sem sync). Falta o dono testar com uso real.
