@@ -4,7 +4,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { compareVersions, newestRelease } from '@shared/updates'
+import { betaOffer, compareVersions, newestRelease } from '@shared/updates'
 import { parseWhisperJson, whisperProgress, WHISPER_MODELS } from '@shared/media'
 import { downloadModel, installedModels } from '../../src/main/media/whisperLocal'
 
@@ -92,5 +92,18 @@ describe('whisper embutido: download de modelos', () => {
   it('modelos instalados são conferidos pelo tamanho', async () => {
     expect(await installedModels(dir)).toEqual([])
     expect(existsSync(join(dir, 'x'))).toBe(false)
+  })
+})
+
+describe('oferta de versão beta', () => {
+  const releases = [
+    { tag_name: 'v0.7.3' },
+    { tag_name: 'v0.10.6', prerelease: true },
+    { tag_name: 'v0.11.0', prerelease: true, draft: true }
+  ]
+  it('oferece só a beta mais nova que a instalada', () => {
+    expect(betaOffer(releases, '0.10.5')?.tag_name).toBe('v0.10.6')
+    expect(betaOffer(releases, '0.10.6')).toBeNull()
+    expect(betaOffer([...releases, { tag_name: 'v1.0.0' }], '0.10.5')).toBeNull()
   })
 })

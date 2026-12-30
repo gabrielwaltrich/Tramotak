@@ -10,7 +10,7 @@ import type {
   ScanStats,
   ScanWarning
 } from '@shared/course'
-import { classify, isMpegTs, RISKY_VIDEO_EXTS, type FileClass } from './files'
+import { classify, isMpegTs, TS_SNIFF_BYTES, RISKY_VIDEO_EXTS, type FileClass } from './files'
 import { naturalCompare } from './naturalSort'
 import { matchSubtitle } from './subtitles'
 import { cleanTitle } from './titles'
@@ -43,7 +43,7 @@ async function sniffMpegTs(file: string): Promise<boolean> {
   let handle
   try {
     handle = await open(file, 'r')
-    const head = Buffer.alloc(377)
+    const head = Buffer.alloc(TS_SNIFF_BYTES)
     const { bytesRead } = await handle.read(head, 0, head.length, 0)
     return isMpegTs(head.subarray(0, bytesRead))
   } catch {

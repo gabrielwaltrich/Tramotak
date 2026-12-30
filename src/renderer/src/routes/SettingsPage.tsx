@@ -13,6 +13,7 @@ import { BackupSettings } from '../components/backup/BackupSettings'
 import { DriveSettings } from '../components/drive/DriveSettings'
 import { PackageSettings } from '../components/backup/PackageSettings'
 import { AppearanceSettings } from '../components/AppearanceSettings'
+import { Toggle } from '../components/SettingControls'
 import { SubtitleSettings } from '../components/SubtitleSettings'
 import { UpdateSettings } from '../components/UpdateSettings'
 import { PipSettings } from '../components/player/PipSettings'
@@ -153,6 +154,27 @@ function NotificationSettings({ enabled, lead }: { enabled: boolean; lead: (type
   )
 }
 
+function SystemSettings({ openAtLogin, closeToTray }: { openAtLogin: boolean; closeToTray: boolean }) {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  const save = useMutation({
+    mutationFn: (patch: { openAtLogin?: boolean; closeToTray?: boolean }) => window.api.settings.update(patch),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.settings }),
+    onError: (error) => toast(errorMessage(error), 'error')
+  })
+  return (
+    <div className="space-y-3">
+      <Toggle checked={openAtLogin} onChange={(v) => save.mutate({ openAtLogin: v })}>
+        Iniciar o Tramotak junto com o computador
+      </Toggle>
+      <Toggle checked={closeToTray} onChange={(v) => save.mutate({ closeToTray: v })}>
+        Ao fechar a janela, continuar aberto na bandeja do sistema
+      </Toggle>
+      <p className="text-xs text-muted">Para sair de vez, use “Sair” no ícone da bandeja. No Linux, alguns ambientes precisam de uma extensão para mostrar o ícone; abrir o Tramotak de novo também traz a janela de volta.</p>
+    </div>
+  )
+}
+
 export function SettingsPage() {
   const info = useQuery({ queryKey: ['app-info'], queryFn: () => window.api.app.info() })
   const settings = useQuery({ queryKey: queryKeys.settings, queryFn: () => window.api.settings.get(), staleTime: 0 })
@@ -179,6 +201,10 @@ export function SettingsPage() {
 
       <Section id="pomodoro" title="Pomodoro" description="Blocos de foco com pausas, para estudar com ritmo. O tempo de foco conta na meta diária.">
         {settings.data && <PomodoroSettings key={JSON.stringify(settings.data.pomodoro)} settings={settings.data.pomodoro} />}
+      </Section>
+
+      <Section title="Sistema" description="Como o Tramotak se comporta no seu computador.">
+        {settings.data && <SystemSettings openAtLogin={settings.data.openAtLogin} closeToTray={settings.data.closeToTray} />}
       </Section>
 
       <Section title="Notificações" description="Avisos do sistema para blocos de estudo com horário e um resumo do dia (a partir das 8h).">

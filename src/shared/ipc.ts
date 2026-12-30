@@ -51,6 +51,10 @@ export interface AppInfo {
 
 export interface AppSettings {
   dailyGoalMinutes: number
+  /** Abrir o app junto com o computador. */
+  openAtLogin: boolean
+  /** Fechar a janela deixa o app rodando na bandeja do sistema. */
+  closeToTray: boolean
   /** Notificações do sistema do Planner (blocos com horário e resumo do dia). */
   notificationsEnabled: boolean
   /** Antecedência do aviso de início de bloco, em minutos. */
@@ -339,6 +343,7 @@ export const IPC = {
   updatesCheck: 'updates:check',
   updatesInstall: 'updates:install',
   updatesOpenRelease: 'updates:openRelease',
+  updatesInstallBeta: 'updates:installBeta',
   updatesState: 'updates:state',
   pipOpen: 'pip:open',
   pipClose: 'pip:close',
@@ -718,6 +723,8 @@ export interface TramotakApi {
     install(): Promise<void>
     /** Abre a página da versão nova no navegador. */
     openRelease(): Promise<void>
+    /** Baixa a versão beta oferecida, sem passar a receber as próximas sozinho. */
+    installBeta(): Promise<void>
     onState(callback: (info: UpdateInfo) => void): () => void
   }
   /** Janela flutuante do player (fica por cima das outras janelas). */
@@ -754,7 +761,7 @@ export interface TramotakApi {
     get(id: number): Promise<CourseDetail>
     update(id: number, patch: { title: string; description: string }): Promise<void>
     delete(id: number): Promise<void>
-    revalidate(id: number): Promise<RevalidateResult>
+    revalidate(id: number, structure?: Structure): Promise<RevalidateResult>
     /** Guarda as regras de nomes do curso e recalcula os títulos. Devolve quantos mudaram. */
     setTitleRules(id: number, rules: TitleRules): Promise<number>
     /** Pede para medir agora as durações que faltam no curso (o processo principal já faz isso sozinho). */

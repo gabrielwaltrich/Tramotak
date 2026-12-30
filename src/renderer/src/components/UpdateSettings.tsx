@@ -81,6 +81,16 @@ export function UpdateSettings() {
           </Button>
         </div>
       )}
+      {info.beta && s.status !== 'downloading' && s.status !== 'ready' && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-3">
+          <span>
+            A versão <b>{info.beta}</b> (beta) está disponível. É uma versão de testes: faça um backup antes.
+          </span>
+          <Button variant="ghost" className="ml-auto h-8" onClick={() => void window.api.updates.installBeta().catch((e) => toast(errorMessage(e), 'error'))}>
+            <Download size={14} /> {info.mode === 'auto' ? 'Atualizar para a beta' : 'Baixar a beta'}
+          </Button>
+        </div>
+      )}
       <p className="text-xs text-muted">{MODE_NOTE[info.mode]}</p>
       {info.mode !== 'dev' && settings.data && (
         <label className="flex cursor-pointer items-center gap-2">

@@ -18,6 +18,9 @@ files:
 icon: resources/icon.png
 # Transcrição embutida: whisper-cli compilado por scripts/build-whisper.sh (fica em resources/whisper).
 extraResources:
+  # Ícone da bandeja do sistema.
+  - from: resources/icon.png
+    to: icon.png
   - from: build/whisper
     to: whisper
     filter: ['whisper-cli', 'whisper-cli.exe', 'whisper.cpp-LICENSE.txt']

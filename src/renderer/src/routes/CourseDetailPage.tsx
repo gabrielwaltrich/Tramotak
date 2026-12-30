@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, CalendarRange, CheckCircle2, ChevronRight, Circle, File, FileText, Film, Loader2, MessageSquareText, Mic, Play, PlayCircle, Sparkles, Type } from 'lucide-react'
+import { ArrowLeft, CalendarRange, CheckCircle2, ChevronRight, Circle, File, FileText, Film, Loader2, MessageSquareText, Mic, Play, PlayCircle, Sparkles, Type, FolderTree } from 'lucide-react'
 import type { CourseLesson, CourseModuleNode } from '@shared/course'
 import { formatDuration, percent, plural } from '@shared/format'
 import { errorMessage, queryKeys } from '../lib/api'
@@ -9,6 +9,7 @@ import { useCourseDurations } from '../lib/useCourseDurations'
 import { Button } from '../components/Button'
 import { FormatCheckDialog } from '../components/media/FormatCheckDialog'
 import { TitleRulesDialog } from '../components/TitleRulesDialog'
+import { ReorganizeDialog } from '../components/ReorganizeDialog'
 import { TranscribeCourseDialog } from '../components/media/TranscribeCourseDialog'
 import { PlanCard } from '../components/planner/PlanCard'
 import { StudyPlanDialog } from '../components/planner/StudyPlanDialog'
@@ -95,6 +96,7 @@ export function CourseDetailPage() {
   const navigate = useNavigate()
   const [checking, setChecking] = useState(false)
   const [naming, setNaming] = useState(false)
+  const [organizing, setOrganizing] = useState(false)
   const [transcribing, setTranscribing] = useState(false)
   const [planning, setPlanning] = useState(false)
   // A conversa sobre o curso fica aberta ou fechada como a pessoa deixou (só neste computador).
@@ -136,6 +138,9 @@ export function CourseDetailPage() {
           )}
           <Button variant="ghost" onClick={() => setNaming(true)} title="Regras para deixar os títulos das aulas legíveis">
             <Type size={16} /> Nomes das aulas
+          </Button>
+          <Button variant="ghost" onClick={() => setOrganizing(true)} title="Montar os módulos de novo, conforme as pastas do computador">
+            <FolderTree size={16} /> Organizar pastas
           </Button>
           <Button variant="ghost" onClick={() => setTranscribing(true)} title="Transcrever todas as aulas de vídeo que ainda não têm transcrição">
             <Mic size={16} /> Transcrever curso
@@ -206,6 +211,7 @@ export function CourseDetailPage() {
       </ul>
       <FormatCheckDialog courseId={c.id} open={checking} onClose={() => setChecking(false)} />
       {naming && <TitleRulesDialog course={c} open onClose={() => setNaming(false)} />}
+      {organizing && <ReorganizeDialog course={c} onClose={() => setOrganizing(false)} />}
       {transcribing && <TranscribeCourseDialog courseId={c.id} onClose={() => setTranscribing(false)} />}
       {planning && <StudyPlanDialog courseId={c.id} courseTitle={c.title} plan={plan.data ?? null} onClose={() => setPlanning(false)} />}
     </div>

@@ -487,6 +487,21 @@ test('vídeo HEVC e .ts: o player detecta, converte sozinho e passa a mostrar a 
   await app.close()
 })
 
+test('organizar pastas: remonta os módulos de um curso já importado sem perder o que foi feito', async () => {
+  const { app, page } = await launch()
+  await page.getByRole('link', { name: 'Meus Cursos' }).click()
+  await page.getByRole('button', { name: /^Curso E2E/ }).click()
+  const counts = () => page.evaluate(() => Promise.all([window.api.courses.list(), window.api.notes.all()]).then(([c, n]) => [c.find((x) => x.title === 'Curso E2E')!.completedCount, n.length]))
+  const before = await counts()
+  await page.getByRole('button', { name: 'Organizar pastas' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('group', { name: 'Prévia da organização' })).toContainText('Primeiro módulo')
+  await dialog.getByRole('button', { name: 'Reorganizar' }).click()
+  await expect(page.getByText('Pastas reorganizadas')).toBeVisible()
+  expect(await counts()).toEqual(before)
+  await app.close()
+})
+
 test('IA: provedor local gera flashcards de uma aula, revisão escolhe e salva no baralho', async () => {
   // Servidor falso no formato do Ollama: devolve cartas e guarda o que recebeu
   const { createServer } = await import('node:http')
@@ -987,6 +1002,10 @@ test('PDF no leitor do app: busca, grifo, anotação na página, conclusão no f
     await expect(page.getByText('1 destaque')).toBeVisible()
     await page.getByRole('link', { name: /p\. 2$/ }).click()
     await expect(pageBox).toHaveValue('2')
+    // Vai até o ponto: o grifo fica contornado e dentro da tela
+    const marked = page.locator('[data-page="2"] [data-highlight]').first()
+    await expect(marked).toHaveClass(/outline-accent/)
+    await expect(marked).toBeInViewport()
 
     // Clicar no grifo: opções; remover
     // A página ainda pode estar rolando até o destaque: tenta de novo se o menu fechar no caminho.
@@ -1686,6 +1705,21 @@ test('ler junto: frases do texto do curso com o horário da legenda, clique para
     server.close()
     await writeFile(srt, original)
   }
+})
+
+test('configurações: opções do sistema e cores próprias da legenda', async () => {
+  const { app, page } = await launch()
+  await page.getByRole('link', { name: 'Configurações' }).click()
+  await expect(page.getByLabel('Iniciar o Tramotak junto com o computador')).not.toBeChecked()
+  await expect(page.getByLabel(/continuar aberto na bandeja/)).not.toBeChecked()
+  await page.getByRole('group', { name: 'Cor do texto' }).getByRole('button', { name: 'Verde' }).click()
+  await page.getByRole('group', { name: 'Fundo' }).getByRole('button', { name: 'Sem fundo' }).click()
+  await expect(page.getByTestId('subtitle-preview')).toHaveCSS('color', 'rgb(74, 222, 128)')
+  await expect(page.getByTestId('subtitle-preview')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  expect(await page.evaluate(async () => (await window.api.settings.get()).subtitles)).toMatchObject({ color: '#4ade80', background: 'none' })
+  await page.getByRole('group', { name: 'Cor do texto' }).getByRole('button', { name: 'Do estilo' }).click()
+  await page.getByRole('group', { name: 'Fundo' }).getByRole('button', { name: 'Do estilo' }).click()
+  await app.close()
 })
 
 test('acessibilidade: nenhuma violação séria (axe) nas telas principais', async () => {

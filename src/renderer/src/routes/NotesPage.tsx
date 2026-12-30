@@ -21,7 +21,7 @@ import { HighlightsList } from '../components/notes/HighlightsList'
 
 type Sort = 'course' | 'recent'
 
-const lessonUrl = (n: Pick<NoteEntry, 'lessonId' | 'timestampSec' | 'page' | 'assetPath'>) => noteLink(n.lessonId, n.timestampSec, n.page, n.assetPath).slice(1)
+const lessonUrl = (n: Pick<NoteEntry, 'id' | 'lessonId' | 'timestampSec' | 'page' | 'assetPath'>) => noteLink(n.lessonId, n.timestampSec, n.page, n.assetPath, `n${n.id}`).slice(1)
 
 /** Todas as anotações dos cursos num lugar só: busca, filtro por curso, edição e envio para os cadernos. */
 export function NotesPage() {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { cueCss } from '@shared/subtitles'
 import { useQuery } from '@tanstack/react-query'
 import {
   Captions,
@@ -184,6 +185,19 @@ export function VideoPlayer({ compact = false, lesson, videoRef, startAt = null,
     autoOpenRef.current = settings.data?.pip.autoOpen ?? false
     playbackRef.current = { rate, volume, muted, subtitle }
   })
+
+  // Cores de legenda escolhidas nas Configurações (folha própria: a CSP não aceita <style> solto).
+  const look = settings.data?.subtitles
+  const css = look ? cueCss(look) : ''
+  useEffect(() => {
+    if (!css) return
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync(css)
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+    return () => {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet)
+    }
+  }, [css])
 
   // Aplica a legenda escolhida nas text tracks do elemento de vídeo.
   useEffect(() => {

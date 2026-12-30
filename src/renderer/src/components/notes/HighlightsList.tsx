@@ -39,7 +39,7 @@ export function HighlightsList() {
             <span aria-hidden="true" className="w-1.5 shrink-0 rounded-full" style={{ background: highlightSwatch(h.color) }} />
             <div className="min-w-0 flex-1">
               <p className="break-words select-text">{h.text}</p>
-              <Link to={noteLink(h.lessonId, null, h.page, h.assetPath).slice(1)} className="mt-1 block text-xs text-accent hover:underline">
+              <Link to={noteLink(h.lessonId, null, h.page, h.assetPath, `g${h.id}`).slice(1)} className="mt-1 block text-xs text-accent hover:underline">
                 {h.courseTitle} · {h.lessonTitle} · {noteWhere({ timestampSec: null, page: h.page, assetPath: h.assetPath })}
               </Link>
             </div>

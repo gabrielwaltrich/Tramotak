@@ -17,6 +17,8 @@ import { ColorPicker } from './ColorPicker'
 export interface PdfController {
   goTo(page: number): void
   page(): number
+  /** Leva até o grifo de uma anotação (`n12`) ou um grifo (`g5`). */
+  focus(target: string): void
 }
 
 type Popover =
@@ -58,10 +60,11 @@ function selectionRects(range: Range, pageEl: HTMLElement): PdfRect[] {
  * Leitor de PDF do app: páginas em sequência, zoom, busca no texto, grifos coloridos e anotações por página.
  * O arquivo do curso nunca é alterado: grifos e notas ficam no banco.
  */
-export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachEnd, controllerRef, className = '' }: {
+export function PdfReader({ url, pdfRef, initialPage = 1, focus = null, onPageChange, onReachEnd, controllerRef, className = '' }: {
   url: string
   pdfRef: PdfRef
   initialPage?: number
+  focus?: string | null
   onPageChange?: (page: number, total: number) => void
   /** Chamado uma vez quando a última página aparece. */
   onReachEnd?: () => void
@@ -84,6 +87,9 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
   const [popover, setPopover] = useState<Popover | null>(null)
   const [noteText, setNoteText] = useState('')
   /** Comentário do grifo sob o mouse. */
+  /** Grifo aonde ir (vindo de um link) e o que está em destaque ao chegar. */
+  const [target, setTarget] = useState(focus)
+  const [flash, setFlash] = useState<number | null>(null)
   const [hover, setHover] = useState<{ comment: string; x: number; y: number } | null>(null)
   const [custom, setCustom] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -132,11 +138,29 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
   const total = doc?.numPages ?? 0
   const scale = zoom * PDF_TO_CSS
 
+  /** O ponto no alto da tela, para o zoom não mudar o lugar de leitura. */
+  const topAnchor = () => {
+    const el = scrollRef.current!
+    let top: HTMLElement | null = null
+    for (const node of el.querySelectorAll<HTMLElement>('[data-page]')) {
+      if (node.offsetTop > el.scrollTop + 12) break
+      top = node
+    }
+    return top ? { page: Number(top.dataset.page), offset: (el.scrollTop + 12 - top.offsetTop) / top.offsetHeight } : null
+  }
+
   // Ajustar à largura: recalcula quando o leitor muda de tamanho.
   useEffect(() => {
     const el = scrollRef.current
     if (!el || !base || !fit) return
-    const apply = () => setZoom(Math.min(3, Math.max(0.3, (el.clientWidth - 40) / (base.w * PDF_TO_CSS))))
+    const apply = () => {
+      const next = Math.min(3, Math.max(0.3, (el.clientWidth - 40) / (base.w * PDF_TO_CSS)))
+      const at = topAnchor()
+      setZoom((z) => {
+        if (z !== next) anchor.current = at
+        return next
+      })
+    }
     apply()
     const observer = new ResizeObserver(apply)
     observer.observe(el)
@@ -209,8 +233,32 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
 
   useEffect(() => {
     if (!controllerRef) return
-    controllerRef.current = { goTo, page: () => current }
+    controllerRef.current = { goTo, page: () => current, focus: setTarget }
   }, [controllerRef, goTo, current])
+
+  // Ir até o grifo: repete se o zoom ou os dados chegarem depois, e o destaque some em seguida.
+  useEffect(() => {
+    if (!target || !doc || !highlights.data || !notes.data) return
+    const id = Number(target.slice(1))
+    const note = target.startsWith('n') ? notes.data.find((n) => n.id === id) : null
+    const hit = highlights.data.find((h) => (note ? h.page === note.page && noteComment(note.body, h.text) !== null : target.startsWith('g') && h.id === id))
+    const el = scrollRef.current
+    const node = hit && pageEl(hit.page)
+    const scroll = () => {
+      if (!el || !node || !hit) return
+      el.scrollTop = node.offsetTop + (hit.rects[0]?.y ?? 0) * node.offsetHeight - el.clientHeight / 3
+      setFlash(hit.id)
+    }
+    const frame = requestAnimationFrame(scroll)
+    const done = setTimeout(() => {
+      setTarget(null)
+      setFlash(null)
+    }, 2500)
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(done)
+    }
+  }, [target, doc, scale, highlights.data, notes.data, pageEl])
 
   // ── Busca ──
   const pageText = useCallback(
@@ -525,7 +573,7 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
                 highlights={byPage.get(i + 1) ?? []}
                 query={query}
                 root={root}
-                selectedHighlight={popover?.kind === 'highlight' ? popover.highlight.id : null}
+                selectedHighlight={popover?.kind === 'highlight' ? popover.highlight.id : flash}
               />
             ))}
           </div>

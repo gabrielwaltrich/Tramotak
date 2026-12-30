@@ -12,6 +12,7 @@ import {
   insertScannedCourse,
   setCourseFavorite, setCourseOrder, listCourseSummaries,
   revalidateCourse,
+  reorganizeCourse,
   setTitleRules,
   updateCourse,
   setCourseCover
@@ -125,11 +126,16 @@ export function registerCourseIpc(db: Database, onScanned: (courseId: number) =>
 
   ipcMain.handle(IPC.coursesDelete, (_e, id: number) => deleteCourse(db, assertId(id)))
 
-  ipcMain.handle(IPC.coursesRevalidate, async (_e, id: number) => {
+  ipcMain.handle(IPC.coursesRevalidate, async (_e, id: number, wanted?: Structure) => {
     const course = getCourseRow(db, assertId(id))
+    // Com uma estrutura nova, é o "Organizar pastas": mesma releitura, outra forma de montar os módulos.
+    if (wanted !== undefined) assertOptions(wanted, course.numbering)
+    const structure = wanted ?? course.scanStructure
+    const save = (scan: ScanResult) =>
+      wanted === undefined ? revalidateCourse(db, course.id, scan) : reorganizeCourse(db, course.id, wanted, scan, new Set(scannedPaths(scan)))
     if (isDriveRoot(course.rootPath)) {
-      const { scan, remote } = await scanSource(course.rootPath, { structure: course.scanStructure, numbering: course.numbering })
-      const result = transaction(db, () => revalidateCourse(db, course.id, scan))
+      const { scan, remote } = await scanSource(course.rootPath, { structure, numbering: course.numbering })
+      const result = transaction(db, () => save(scan))
       if (remote) saveRemoteFiles(db, course.id, remote)
       retryDeferred(db)
       return result
@@ -137,8 +143,8 @@ export function registerCourseIpc(db: Database, onScanned: (courseId: number) =>
     const root = await assertDirectory(course.rootPath).catch(() => {
       throw new Error('A pasta do curso não existe mais neste caminho. Se ela mudou de lugar, use “Trocar pasta…” no menu do curso.')
     })
-    const scan = await scanCourse(root, { structure: course.scanStructure, numbering: course.numbering })
-    const result = revalidateCourse(db, course.id, scan)
+    const scan = await scanCourse(root, { structure, numbering: course.numbering })
+    const result = save(scan)
     onScanned(course.id)
     return result
   })

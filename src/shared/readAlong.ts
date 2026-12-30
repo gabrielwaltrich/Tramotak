@@ -219,16 +219,15 @@ export function slicePhrase<T extends { text: string; start: number; end: number
   return { ...line, text: all.slice(from, to + 1).join(' '), start: Math.max(line.start, at(before) - 0.35), end: Math.min(line.end, at(upTo) + 0.35) }
 }
 
-/** Ditado: quais palavras da frase a pessoa acertou (ignora maiúsculas, acentos e pontuação). */
+/**
+ * Ditado: quais palavras da frase a pessoa descobriu (ignora maiúsculas, acentos e pontuação). Escrever uma vez vale
+ * para todas as repetições: num refrão, "monster" revela cada "monster" do trecho.
+ */
 export function checkDictation(expected: string, typed: string): { words: { text: string; ok: boolean }[]; percent: number } {
   const shown = expected.split(/\s+/).filter((w) => words(w).length)
   const parts = shown.flatMap((w, index) => words(w).map((word) => ({ word, index })))
-  const ok = new Set(
-    commonWords(
-      parts.map((p) => p.word),
-      words(typed)
-    ).map(([i]) => i)
-  )
+  const heard = new Set(words(typed))
+  const ok = new Set(parts.flatMap((p, i) => (heard.has(p.word) ? [i] : [])))
   const result = shown.map((text, index) => ({ text, ok: parts.every((p, i) => p.index !== index || ok.has(i)) }))
   return { words: result, percent: parts.length ? Math.round((ok.size / parts.length) * 100) : 0 }
 }

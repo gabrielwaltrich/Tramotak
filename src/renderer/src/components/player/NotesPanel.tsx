@@ -52,7 +52,7 @@ function PageChip({ note, onClick }: { note: Note; onClick?: () => void }) {
 function NoteItem({ note, onSeek, onOpenPage, lessonId, onMakeCard, onSend }: {
   note: Note
   onSeek?: (sec: number) => void
-  onOpenPage?: (page: number, assetPath: string | null) => void
+  onOpenPage?: (page: number, assetPath: string | null, focus?: string) => void
   lessonId: number
   onMakeCard: (note: Note) => void
   onSend: (note: Note) => void
@@ -86,7 +86,7 @@ function NoteItem({ note, onSeek, onOpenPage, lessonId, onMakeCard, onSend }: {
   return (
     <li className="group flex gap-3 rounded-lg px-2 py-2.5 hover:bg-surface-2">
       {note.page !== null ? (
-        <PageChip note={note} onClick={onOpenPage ? () => onOpenPage(note.page!, note.assetPath) : undefined} />
+        <PageChip note={note} onClick={onOpenPage ? () => onOpenPage(note.page!, note.assetPath, `n${note.id}`) : undefined} />
       ) : note.timestampSec !== null ? (
         <TimeChip seconds={note.timestampSec} onClick={onSeek ? () => onSeek(note.timestampSec!) : undefined} />
       ) : (
@@ -182,7 +182,7 @@ export function NotesPanel({ lessonId, lessonTitle, course, notes, loading, getT
   /** Página atual do PDF da aula; `null`/ausente quando a aula não é PDF. */
   getPage?: () => number | null
   /** Abre o PDF (da aula ou de um anexo) numa página. */
-  onOpenPage?: (page: number, assetPath: string | null) => void
+  onOpenPage?: (page: number, assetPath: string | null, focus?: string) => void
 }) {
   const [composing, setComposing] = useState<{ timestampSec: number | null; page: number | null } | null>(null)
   const [cardNote, setCardNote] = useState<Note | null>(null)

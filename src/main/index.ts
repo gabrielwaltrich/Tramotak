@@ -29,6 +29,7 @@ import { startNewSyncIdentity } from './sync/identity'
 import { FolderBackup, withTimeout } from './backup/folder'
 import { getInternal, setInternal } from './db/settings'
 import { startNotifier } from './notifier'
+import { applyOpenAtLogin, applyTray } from './system'
 import { Pomodoro } from './pomodoro'
 import { DurationScanner } from './media/durations'
 import { ensureMemoryStates } from './db/flashcards'
@@ -53,6 +54,15 @@ let drive: DriveRuntime | undefined
 /** O backup na pasta ao fechar já rodou (o segundo `before-quit` segue direto). */
 let quitBackupDone = false
 let installingUpdate = false
+/** O app está saindo (menu da bandeja, atualização, sistema): a janela pode fechar. */
+let quitting = false
+
+function showMainWindow(): void {
+  if (!mainWindow) return createWindow()
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+}
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -72,6 +82,12 @@ function createWindow(): void {
     }
   })
   mainWindow = win
+  // Com "fechar deixa na bandeja", o X só esconde a janela; sair de verdade é pelo menu da bandeja.
+  win.on('close', (event) => {
+    if (quitting || installingUpdate || !db || !getSettings(db).closeToTray) return
+    event.preventDefault()
+    win.hide()
+  })
   // Fechar o app fecha também a janela flutuante.
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = undefined
@@ -125,6 +141,8 @@ function registerIpc(db: Database): void {
     const before = getSettings(db).pomodoro
     const settings = updateSettings(db, patch ?? {})
     pip?.settingsChanged(settings)
+    if (patch?.openAtLogin !== undefined) applyOpenAtLogin(settings.openAtLogin)
+    if (patch?.closeToTray !== undefined) applyTray(settings.closeToTray, showMainWindow)
     pomodoro?.settingsChanged(before, settings.pomodoro)
     return settings
   })
@@ -172,10 +190,7 @@ const primary = pipChild || app.requestSingleInstanceLock()
 if (!primary) app.quit()
 else if (!pipChild) {
   app.on('second-instance', () => {
-    if (!mainWindow) return
-    if (mainWindow.isMinimized()) mainWindow.restore()
-    mainWindow.show()
-    mainWindow.focus()
+    if (mainWindow) showMainWindow()
   })
 }
 
@@ -264,6 +279,10 @@ app.whenReady().then(() => {
   })
   scheduleAutoBackup(backupsDir)
   createWindow()
+  const { openAtLogin, closeToTray } = getSettings(db)
+  // Refeito a cada abertura: o AppImage pode ter mudado de lugar.
+  if (openAtLogin) applyOpenAtLogin(true)
+  applyTray(closeToTray, showMainWindow)
   setTimeout(() => void durations.requestAll(), 3000)
 
   const updater = new Updater({
@@ -281,10 +300,12 @@ app.whenReady().then(() => {
     return updater.install()
   })
   ipcMain.handle(IPC.updatesOpenRelease, () => updater.openRelease())
+  ipcMain.handle(IPC.updatesInstallBeta, () => updater.installBeta())
   updater.start()
 
   // Ao sair, encerra o trabalho em segundo plano (FFmpeg, whisper) para nenhum processo filho segurar o app.
   app.on('before-quit', (event) => {
+    quitting = true
     // Backup na pasta escolhida ao fechar, se algo mudou: a saída espera até 20 s e depois fecha de qualquer jeito.
     const pendingFolder = Boolean(folderBackup?.status().path && folderBackup.changed())
     const pendingDrive = Boolean(drive?.backup.status().enabled && drive.auth.status().connected && drive.backup.changed())

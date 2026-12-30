@@ -40,8 +40,8 @@ export function groupByLesson(entries: NoteEntry[]): LessonNotes[] {
 }
 
 /** Link interno que abre a aula no ponto da anotação: horário do vídeo ou página do PDF (funciona nos cadernos). */
-export function noteLink(lessonId: number, timestampSec: number | null, page: number | null = null, assetPath: string | null = null): string {
-  if (page !== null) return pageLink(lessonId, page, assetPath)
+export function noteLink(lessonId: number, timestampSec: number | null, page: number | null = null, assetPath: string | null = null, focus: string | null = null): string {
+  if (page !== null) return pageLink(lessonId, page, assetPath, focus)
   return timestampSec === null ? `#/lesson/${lessonId}` : `#/lesson/${lessonId}?t=${Math.floor(timestampSec)}`
 }
 

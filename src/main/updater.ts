@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, shell } from 'electron'
 import { autoUpdater } from 'electron-updater'
-import { compareVersions, newestRelease, RELEASES_URL, type ReleaseEntry, type UpdateInfo, type UpdateMode, type UpdateState } from '@shared/updates'
+import { betaOffer, compareVersions, newestRelease, RELEASES_URL, type ReleaseEntry, type UpdateInfo, type UpdateMode, type UpdateState } from '@shared/updates'
 
 const CHECK_EVERY_MS = 6 * 3600_000
 const RELEASES_API = 'https://api.github.com/repos/gabrielwaltrich/Tramotak/releases'
@@ -50,6 +50,9 @@ export class Updater {
   private state: UpdateState = { status: 'idle' }
   private readonly mode = updateMode()
   private timer: NodeJS.Timeout | null = null
+  private beta: ReleaseEntry | null = null
+  /** A pessoa pediu a beta oferecida: vale só para esta busca, sem marcar "receber betas". */
+  private onlyOnce = false
 
   constructor(private readonly options: UpdaterOptions) {
     if (this.mode !== 'auto') return
@@ -73,7 +76,7 @@ export class Updater {
   }
 
   info(): UpdateInfo {
-    return { mode: this.mode, current: app.getVersion(), state: this.state, needsPassword: needsPassword() }
+    return { mode: this.mode, current: app.getVersion(), state: this.state, needsPassword: needsPassword(), beta: this.beta?.tag_name?.replace(/^v/, '') ?? null }
   }
 
   private set(state: UpdateState) {
@@ -97,7 +100,7 @@ export class Updater {
     if (this.state.status === 'checking' || this.state.status === 'downloading' || this.state.status === 'ready') return this.info()
     if (this.mode === 'auto') {
       try {
-        const beta = this.options.beta()
+        const beta = this.options.beta() || this.onlyOnce
         autoUpdater.allowPrerelease = beta
         // Beta só instala quando a pessoa manda (dá tempo de fazer backup); a estável também ao fechar o app.
         autoUpdater.autoInstallOnAppQuit = !beta
@@ -105,18 +108,14 @@ export class Updater {
       } catch (error) {
         this.set({ status: 'error', message: friendly(error) })
       }
+      await this.lookForBeta()
       return this.info()
     }
     this.set({ status: 'checking' })
     try {
       // /releases/latest só devolve versões estáveis; com beta, a escolha é feita na lista.
       const beta = this.options.beta()
-      const response = await (this.options.fetchImpl ?? fetch)(`${RELEASES_API}${beta ? '?per_page=15' : '/latest'}`, {
-        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Tramotak' },
-        signal: AbortSignal.timeout(20_000)
-      })
-      if (!response.ok) throw new Error(`GitHub respondeu ${response.status}`)
-      const json = await response.json()
+      const json = await this.releases(beta ? '?per_page=15' : '/latest')
       const data: ReleaseEntry = (beta ? newestRelease(json as ReleaseEntry[]) : (json as ReleaseEntry)) ?? {}
       const latest = String(data.tag_name ?? '')
       if (latest && compareVersions(latest, app.getVersion()) > 0) {
@@ -127,7 +126,44 @@ export class Updater {
     } catch (error) {
       this.set({ status: 'error', message: friendly(error) })
     }
+    await this.lookForBeta()
     return this.info()
+  }
+
+  private async releases(query: string): Promise<unknown> {
+    const response = await (this.options.fetchImpl ?? fetch)(`${RELEASES_API}${query}`, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Tramotak' },
+      signal: AbortSignal.timeout(20_000)
+    })
+    if (!response.ok) throw new Error(`GitHub respondeu ${response.status}`)
+    return response.json()
+  }
+
+  /** Sem "receber betas", só avisa que existe uma; sem conexão, fica quieto (a busca principal já diz). */
+  private async lookForBeta(): Promise<void> {
+    if (this.options.beta() || this.onlyOnce) this.beta = null
+    else {
+      try {
+        this.beta = betaOffer((await this.releases('?per_page=15')) as ReleaseEntry[], app.getVersion())
+      } catch {
+        return
+      }
+    }
+    this.options.onState(this.info())
+  }
+
+  /** Atualizar agora para a beta oferecida: baixa (modo `auto`) ou abre a página dela. */
+  async installBeta(): Promise<void> {
+    const offer = this.beta
+    if (!offer || this.state.status === 'checking' || this.state.status === 'downloading') return
+    if (this.mode !== 'auto') return shell.openExternal(offer.html_url ?? RELEASES_URL)
+    this.onlyOnce = true
+    this.state = { status: 'idle' }
+    try {
+      await this.check()
+    } finally {
+      this.onlyOnce = false
+    }
   }
 
   /** Reinicia instalando a versão baixada (modo `auto`). */

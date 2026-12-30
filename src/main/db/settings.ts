@@ -14,6 +14,8 @@ export const DEFAULT_CONVERSION_ARGS = '-c:v libx264 -crf 23 -preset medium -pix
 
 export const DEFAULT_SETTINGS: AppSettings = {
   dailyGoalMinutes: 60,
+  openAtLogin: false,
+  closeToTray: false,
   notificationsEnabled: true,
   notifyLeadMinutes: 5,
   conversionArgs: DEFAULT_CONVERSION_ARGS,
@@ -57,6 +59,12 @@ function validate(patch: Partial<AppSettings>): Partial<AppSettings> {
   if (patch.notifyLeadMinutes !== undefined) {
     if (!LEAD_OPTIONS.includes(patch.notifyLeadMinutes)) throw new Error('Antecedência deve ser 0, 5, 10 ou 15 minutos')
     out.notifyLeadMinutes = patch.notifyLeadMinutes
+  }
+  for (const key of ['openAtLogin', 'closeToTray'] as const) {
+    const value = patch[key]
+    if (value === undefined) continue
+    if (typeof value !== 'boolean') throw new Error('Valor inválido para as opções do sistema')
+    out[key] = value
   }
   if (patch.conversionArgs !== undefined) {
     const args = String(patch.conversionArgs).trim()

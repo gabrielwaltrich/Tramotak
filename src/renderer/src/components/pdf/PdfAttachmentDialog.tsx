@@ -15,11 +15,12 @@ export function lastAttachmentPage(lessonId: number, relPath: string): number {
 }
 
 /** Anexo PDF de uma aula no leitor do app: grifos e anotações ficam na aula, com a página e o nome do anexo. */
-export function PdfAttachmentDialog({ lessonId, asset, page, onClose }: {
+export function PdfAttachmentDialog({ lessonId, asset, page, focus, onClose }: {
   lessonId: number
   asset: LessonAssetView
   /** Página para abrir; sem ela, a última lida. */
   page: number | null
+  focus?: string | null
   onClose: () => void
 }) {
   const [initial] = useState(() => page ?? lastAttachmentPage(lessonId, asset.relPath))
@@ -45,6 +46,7 @@ export function PdfAttachmentDialog({ lessonId, asset, page, onClose }: {
         url={asset.url}
         pdfRef={{ lessonId, assetPath: asset.relPath }}
         initialPage={initial}
+        focus={focus}
         onPageChange={(p) => writePref(lastPageKey(lessonId, asset.relPath), String(p))}
         className="h-full"
       />

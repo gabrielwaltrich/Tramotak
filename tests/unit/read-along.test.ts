@@ -116,4 +116,11 @@ describe('ditado', () => {
     expect(checkDictation('Our community.', 'OUR COMMUNITY').percent).toBe(100)
     expect(checkDictation('our community', 'Our Community').percent).toBe(100)
   })
+
+  it('uma palavra escrita revela todas as repetições dela', () => {
+    const chorus = "She's a monster, beautiful monster, beautiful monster"
+    const result = checkDictation(chorus, 'monster')
+    expect(result.words.filter((w) => w.ok)).toHaveLength(3)
+    expect(checkDictation(chorus, 'beautiful monster').words.filter((w) => !w.ok).map((w) => w.text)).toEqual(["She's", 'a'])
+  })
 })

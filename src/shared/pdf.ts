@@ -166,8 +166,11 @@ export function pdfTextWithPages(pages: string[]): string {
 export const PAGE_REF = /\[(?:p|pp|pág|página)\.?\s*(\d{1,5})(?:\s*[-–]\s*\d{1,5})?\]/gi
 
 /** Link interno que abre a aula numa página (do PDF da aula ou de um anexo). */
-export function pageLink(lessonId: number, page: number, assetPath: string | null = null): string {
-  return `#/lesson/${lessonId}?p=${page}${assetPath ? `&a=${encodeURIComponent(assetPath)}` : ''}`
+/** Ponto exato dentro da página: o grifo de uma anotação (`n12`) ou um grifo (`g5`). */
+export type PdfFocus = string
+
+export function pageLink(lessonId: number, page: number, assetPath: string | null = null, focus: PdfFocus | null = null): string {
+  return `#/lesson/${lessonId}?p=${page}${assetPath ? `&a=${encodeURIComponent(assetPath)}` : ''}${focus ? `&f=${focus}` : ''}`
 }
 
 export const isPdfPath = (path: string): boolean => /\.pdf$/i.test(path)

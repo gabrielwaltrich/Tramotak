@@ -323,6 +323,29 @@ export function deleteCourse(db: Database, courseId: number): void {
  * Aplica um novo scan sobre um curso existente casando aulas e módulos pelo caminho relativo.
  * Aulas que continuam existindo mantêm id, progresso e anotações.
  */
+/**
+ * Troca a forma de montar os módulos de um curso já importado. As aulas são casadas pelo caminho do arquivo; se alguma
+ * com progresso, anotação ou grifo fosse sumir (ex.: um PDF que viraria anexo), nada é alterado.
+ */
+export function reorganizeCourse(db: Database, courseId: number, structure: Structure, scan: ScanResult, kept: ReadonlySet<string>): RevalidateResult {
+  const used = db
+    .prepare(
+      `SELECT l.rel_path AS relPath FROM lessons l WHERE l.course_id = ? AND (
+         EXISTS (SELECT 1 FROM lesson_progress p WHERE p.lesson_id = l.id)
+         OR EXISTS (SELECT 1 FROM notes n WHERE n.lesson_id = l.id)
+         OR EXISTS (SELECT 1 FROM pdf_highlights h WHERE h.lesson_id = l.id))`
+    )
+    .all(courseId) as unknown as { relPath: string }[]
+  const lost = used.filter((l) => !kept.has(l.relPath)).length
+  if (lost > 0) {
+    throw new Error(`Nada foi alterado: ${lost === 1 ? '1 aula com progresso ou anotações deixaria' : `${lost} aulas com progresso ou anotações deixariam`} de existir com esta organização. Escolha outra.`)
+  }
+  return transaction(db, () => {
+    db.prepare('UPDATE courses SET scan_structure = ? WHERE id = ?').run(structure, courseId)
+    return revalidateCourse(db, courseId, scan)
+  })
+}
+
 export function revalidateCourse(db: Database, courseId: number, scan: ScanResult): RevalidateResult {
   const course = db.prepare('SELECT root_path AS root FROM courses WHERE id = ?').get(courseId) as { root: string } | undefined
   // Leitura incompleta do Drive (pasta ilegível, limite estourado): as aulas "que sumiram" podem só não ter sido vistas.

@@ -38,10 +38,11 @@ export function PlayerPage() {
   const rawPage = Number(params.get('p'))
   const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : null
   const asset = params.get('a')
-  return <LessonPlayer key={`${id}:${raw}:${page}:${asset}`} lessonId={Number(id)} startAt={startAt} startPage={page} startAsset={asset} startReading={params.get('aba') === 'ler'} />
+  const focus = params.get('f')
+  return <LessonPlayer key={`${id}:${raw}:${page}:${asset}:${focus}`} lessonId={Number(id)} startAt={startAt} startPage={page} startAsset={asset} startFocus={focus} startReading={params.get('aba') === 'ler'} />
 }
 
-function LessonPlayer({ lessonId, startAt, startPage, startAsset, startReading }: { lessonId: number; startAt: number | null; startPage: number | null; startAsset: string | null; startReading: boolean }) {
+function LessonPlayer({ lessonId, startAt, startPage, startAsset, startFocus, startReading }: { lessonId: number; startAt: number | null; startPage: number | null; startAsset: string | null; startFocus: string | null; startReading: boolean }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const toast = useToast()
@@ -55,7 +56,7 @@ function LessonPlayer({ lessonId, startAt, startPage, startAsset, startReading }
   const playerRef = useRef<HTMLDivElement>(null)
   // PDFs: leitor da aula e o anexo aberto no leitor (com a página).
   const pdfRef = useRef<PdfController | null>(null)
-  const [reading, setReading] = useState<{ relPath: string; page: number | null } | null>(startAsset ? { relPath: startAsset, page: startPage } : null)
+  const [reading, setReading] = useState<{ relPath: string; page: number | null; focus?: string | null } | null>(startAsset ? { relPath: startAsset, page: startPage, focus: startFocus } : null)
 
   const lesson = useQuery({ queryKey: queryKeys.lesson(lessonId), queryFn: () => window.api.lessons.get(lessonId), staleTime: 0 })
   const courseId = lesson.data?.course.id
@@ -90,10 +91,11 @@ function LessonPlayer({ lessonId, startAt, startPage, startAsset, startReading }
 
   const getTime = useCallback(() => (isVideo ? (videoRef.current?.currentTime ?? 0) : null), [isVideo])
   const getPage = useCallback(() => pdfRef.current?.page() ?? null, [])
-  const openPage = useCallback((page: number, assetPath: string | null) => {
-    if (assetPath) setReading({ relPath: assetPath, page })
+  const openPage = useCallback((page: number, assetPath: string | null, focus?: string) => {
+    if (assetPath) setReading({ relPath: assetPath, page, focus })
     else {
       pdfRef.current?.goTo(page)
+      if (focus) pdfRef.current?.focus(focus)
       playerRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     }
   }, [])
@@ -209,6 +211,7 @@ function LessonPlayer({ lessonId, startAt, startPage, startAsset, startReading }
             <PdfLesson
               lesson={l}
               initialPage={startAsset === null && startPage !== null ? startPage : Math.max(1, Math.round(l.progress.positionSec))}
+              focus={startAsset === null ? startFocus : null}
               controllerRef={pdfRef}
               onReachEnd={onPdfEnd}
             />
@@ -440,10 +443,11 @@ function LessonPlayer({ lessonId, startAt, startPage, startAsset, startReading }
 
       {readingAsset && (
         <PdfAttachmentDialog
-          key={`${readingAsset.relPath}:${reading?.page}`}
+          key={`${readingAsset.relPath}:${reading?.page}:${reading?.focus}`}
           lessonId={l.id}
           asset={readingAsset}
           page={reading?.page ?? null}
+          focus={reading?.focus}
           onClose={() => setReading(null)}
         />
       )}

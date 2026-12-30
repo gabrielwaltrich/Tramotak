@@ -225,7 +225,7 @@ const api: TramotakApi = {
     get: (id) => ipcRenderer.invoke(IPC.coursesGet, id),
     update: (id, patch) => ipcRenderer.invoke(IPC.coursesUpdate, id, patch),
     delete: (id) => ipcRenderer.invoke(IPC.coursesDelete, id),
-    revalidate: (id) => ipcRenderer.invoke(IPC.coursesRevalidate, id),
+    revalidate: (id, structure) => ipcRenderer.invoke(IPC.coursesRevalidate, id, structure),
     relocate: (id) => ipcRenderer.invoke(IPC.coursesRelocate, id),
     pickCover: (id) => ipcRenderer.invoke(IPC.coursesPickCover, id),
     removeCover: (id) => ipcRenderer.invoke(IPC.coursesRemoveCover, id),
@@ -242,6 +242,7 @@ const api: TramotakApi = {
     check: () => ipcRenderer.invoke(IPC.updatesCheck),
     install: () => ipcRenderer.invoke(IPC.updatesInstall),
     openRelease: () => ipcRenderer.invoke(IPC.updatesOpenRelease),
+    installBeta: () => ipcRenderer.invoke(IPC.updatesInstallBeta),
     onState: (callback) => {
       const listener = (_event: Electron.IpcRendererEvent, info: unknown) => info && typeof info === 'object' && callback(info as never)
       ipcRenderer.on(IPC.updatesState, listener)

@@ -23,6 +23,8 @@ export interface UpdateInfo {
   state: UpdateState
   /** Instalar pede a senha do sistema (.deb no Linux). */
   needsPassword: boolean
+  /** Versão beta mais nova, oferecida a quem não marcou "receber betas". */
+  beta: string | null
 }
 
 export const RELEASES_URL = 'https://github.com/gabrielwaltrich/Tramotak/releases'
@@ -47,6 +49,13 @@ export interface ReleaseEntry {
   tag_name?: string
   html_url?: string
   draft?: boolean
+  prerelease?: boolean
+}
+
+/** A beta que vale oferecer: a Release mais nova, se for de pré-lançamento e mais nova que a instalada. */
+export function betaOffer(releases: ReleaseEntry[], current: string): ReleaseEntry | null {
+  const newest = newestRelease(releases)
+  return newest?.prerelease && compareVersions(newest.tag_name!, current) > 0 ? newest : null
 }
 
 /** A Release mais nova da lista do GitHub, contando as de pré-lançamento (para quem aceita versões beta). */
