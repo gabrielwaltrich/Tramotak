@@ -15,8 +15,8 @@ import { naturalCompare } from './naturalSort'
 import { matchSubtitle } from './subtitles'
 import { cleanTitle } from './titles'
 
-/** Profundidade máxima de módulos: módulo → submódulo. */
-const MAX_DEPTH = 2
+/** A partir desta profundidade, uma pasta que só embrulha o curso é pulada (ver `skipWrappers`). */
+const WRAPPER_DEPTH = 2
 /** Acima disso o Windows pode falhar sem suporte a caminhos longos. */
 const LONG_PATH = 240
 
@@ -200,12 +200,12 @@ function deepestLessonLevel(dir: DirNode, level: number): number {
 }
 
 /**
- * Pasta escolhida um nível acima do curso: se ela só tem uma subpasta e o curso não cabe em módulo → submódulo,
- * o módulo começa dentro dela. Os caminhos das aulas não mudam.
+ * Pasta escolhida um nível acima do curso: se ela só tem uma subpasta e o curso tem vários níveis,
+ * os módulos começam dentro dela. Os caminhos das aulas não mudam.
  */
 function skipWrappers(tree: DirNode, warnings: ScanWarning[]): DirNode {
   let root = tree
-  while (!root.files.some(isLessonFile) && deepestLessonLevel(root, 0) > MAX_DEPTH) {
+  while (!root.files.some(isLessonFile) && deepestLessonLevel(root, 0) > WRAPPER_DEPTH) {
     const inside = root.dirs.filter(hasLessons)
     if (inside.length !== 1) break
     root = inside[0]
@@ -242,22 +242,6 @@ function buildModule(
   }
 
   return { title: cleanTitle(dir.name, numbering, false), relPath: dir.rel, lessons, children }
-}
-
-/**
- * Módulos do topo quando há pastas mais fundas que módulo → submódulo: quem se junta são os níveis de CIMA (o nome
- * vira “Curso › Level 1”), para cada pasta de aulas continuar separada, como no computador.
- */
-function topModules(dir: DirNode, prefix: string, numbering: Numbering, collapse: boolean, warnings: ScanWarning[]): ScannedModule[] {
-  if (collapse && hasLessonFolderChildren(dir)) return []
-  return dir.dirs.filter(hasLessons).flatMap((child) => {
-    const name = cleanTitle(child.name, numbering, false)
-    const title = prefix ? `${prefix} › ${name}` : name
-    if (deepestLessonLevel(child, 0) <= 1) return [{ ...buildModule(child, 1, MAX_DEPTH, numbering, collapse, warnings), title }]
-    const own = ownLessons(child, numbering, collapse).map((i) => i.lesson)
-    const above: ScannedModule[] = own.length ? [{ title, relPath: child.rel, lessons: own, children: [] }] : []
-    return [...above, ...topModules(child, title, numbering, collapse, warnings)]
-  })
 }
 
 function collectStats(result: Pick<ScanResult, 'lessons' | 'modules'>, tree: DirNode): ScanStats {
@@ -319,20 +303,15 @@ export function scanTree(tree: DirNode, root: string, options: ScanOptions, warn
   const collapse = options.structure === 'auto'
   const top = skipWrappers(tree, warnings)
 
+  // Automático e “igual às pastas” acompanham o computador em quantos níveis houver.
   const maxDepth =
     options.structure === 'flat' ? 0
     : options.structure === 'modules' ? 1
-    : options.structure === 'submodules' ? 2
-    : Math.min(Math.max(deepestLessonLevel(top, 0), 0), MAX_DEPTH)
+    : options.structure === 'submodules' ? Infinity
+    : Math.max(deepestLessonLevel(top, 0), 0)
 
-  // Com dois níveis, os módulos vêm de `topModules`; o resto continua pela montagem recursiva.
-  let result: Pick<ScanResult, 'lessons' | 'modules'>
-  if (maxDepth === MAX_DEPTH) {
-    result = { lessons: ownLessons(top, options.numbering, collapse).map((i) => i.lesson), modules: topModules(top, '', options.numbering, collapse, warnings) }
-  } else {
-    const rootModule = buildModule(top, 0, maxDepth, options.numbering, collapse, warnings)
-    result = { lessons: rootModule.lessons, modules: rootModule.children }
-  }
+  const rootModule = buildModule(top, 0, maxDepth, options.numbering, collapse, warnings)
+  const result = { lessons: rootModule.lessons, modules: rootModule.children }
 
   collectFileWarnings(root, result, warnings)
   const stats = collectStats(result, tree)

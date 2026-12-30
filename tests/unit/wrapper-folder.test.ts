@@ -34,10 +34,10 @@ describe('curso dentro de uma pasta que só o embrulha', () => {
     cleanup = fixture.cleanup
     const scan = await scanCourse(fixture.root, { structure: 'submodules', numbering: 'dot' })
     expect(scan.modules.map((m) => [m.title, m.children.map((c) => c.title)])).toEqual([
-      ['Curso › Level 1', ['1.1 Day of the Dead', '1.2 A Kiss']],
-      ['Curso › Level 2', ['2.1 Outra']],
+      ['Curso', ['Level 1', 'Level 2']],
       ['Extras', []]
     ])
+    expect(scan.modules[0].children[0].children.map((c) => c.title)).toEqual(['1.1 Day of the Dead', '1.2 A Kiss'])
     expect(scan.lessons.map((l) => l.relPath)).toEqual(['guia.pdf'])
   })
 
@@ -46,6 +46,24 @@ describe('curso dentro de uma pasta que só o embrulha', () => {
     cleanup = fixture.cleanup
     const scan = await scanCourse(fixture.root, { structure: 'auto', numbering: 'dot' })
     expect(scan.modules.map((m) => m.title)).toEqual(['Parte 1'])
+  })
+
+  it('repete as pastas em qualquer profundidade', async () => {
+    const fixture = await makeCourse([
+      'English/English/Level 1/1.1 Day/a.mp3',
+      'English/English/Level 1/1.1 Day/a.pdf',
+      'Pronunciation/Accent Course/Lesson 1/a.mp3',
+      'Pronunciation/Accent Course/Lesson 2/a.mp3'
+    ])
+    cleanup = fixture.cleanup
+    for (const structure of ['auto', 'submodules'] as const) {
+      const scan = await scanCourse(fixture.root, { structure, numbering: 'none' })
+      const tree = (mods: typeof scan.modules): unknown[] => mods.map((m) => (m.children.length ? [m.title, tree(m.children)] : m.title))
+      expect(tree(scan.modules)).toEqual([
+        ['English', [['English', [['Level 1', ['1.1 Day']]]]]],
+        ['Pronunciation', [['Accent Course', ['Lesson 1', 'Lesson 2']]]]
+      ])
+    }
   })
 
   it('só tira numeração que é prefixo, não o "1.2" do nome', () => {

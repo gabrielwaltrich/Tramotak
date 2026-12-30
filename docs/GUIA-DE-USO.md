@@ -24,7 +24,7 @@ Quem ainda não tem cursos vê os **Primeiros passos**. Os cartões dos cursos t
 
 ## Cursos
 - **Importar curso:** escolha a pasta (do computador ou **Do Google Drive**, veja `docs/GOOGLE-DRIVE.md`); o app detecta módulos, aulas, legendas e anexos e mostra uma prévia antes de
-  importar. Para mudar o jeito de ler a pasta, escolha a estrutura (módulos, módulos e submódulos, ou arquivos soltos).
+  importar. Para mudar o jeito de ler a pasta, escolha a estrutura (igual às pastas, só módulos, ou arquivos soltos).
 - **Página do curso:** árvore de módulos e aulas com progresso, **Perguntar ao curso** (IA), **Transcrever curso**,
   **Criar plano de estudos**, regras de nomes das aulas e revalidar a pasta (acha aulas novas sem perder progresso).
 - **Vídeos que não tocam** (HEVC, AVI…): o player avisa e oferece converter pelo FFmpeg embutido, numa cópia na pasta

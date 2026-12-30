@@ -14,7 +14,7 @@ import { useToast } from './Toast'
 const STRUCTURES: { value: Structure; label: string }[] = [
   { value: 'auto', label: 'Automático' },
   { value: 'modules', label: 'Módulos > Aulas' },
-  { value: 'submodules', label: 'Módulos > Submódulos > Aulas' },
+  { value: 'submodules', label: 'Igual às pastas' },
   { value: 'flat', label: 'Arquivos na raiz' }
 ]
 

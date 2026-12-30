@@ -8,6 +8,7 @@
 - **v0.10.6 (pré-lançamento):** Organizar pastas no curso, iniciar com o computador, bandeja (`system.ts`), cores de legenda, botão da beta e link de anotação até o grifo. Falta validar em app instalado o início automático, a bandeja e o botão da beta.
 - **v0.10.7 (pré-lançamento):** pasta de fora do curso pulada (`skipWrappers`) e aula `.ts` antiga consertada ao abrir (`scanner/repairTs.ts`). Falta o dono confirmar com os cursos dele.
 - **v0.10.8 (pré-lançamento):** pastas fundas juntam os níveis de cima (`topModules` em `scanner/scan.ts`). O dono confirmou o `.ts` na 0.10.7; falta confirmar as pastas.
+- **v0.10.9 (pré-lançamento):** módulos sem limite de profundidade (`scanner/scan.ts`; `topModules` saiu). O leitor do Android precisa acompanhar em cursos com pastas fundas. Falta o dono confirmar as pastas.
 - **v0.10.2 (pré-lançamento):** legenda em português no vídeo, escolha da IA e percentual na tradução, shadowing manual, destaques e anotações editáveis no PDF, migration 22 (áudio antigo toca no player). Ideia em aberto: acender palavra por palavra (exige horários por palavra).
 - **v0.10.1 (pré-lançamento):** tradução por IA com contexto, glossário por aula e "Refazer tradução". A qualidade com um modelo real ainda não foi avaliada.
 - **v0.10.0 (pré-lançamento):** áudio como aula, PDF ao lado, Ler junto, shadowing, tradução e Vocabulário (migration 21, só no desktop, sem sync). Falta o dono testar com uso real.
