@@ -943,9 +943,14 @@ test('PDF no leitor do app: busca, grifo, anotação na página, conclusão no f
     await editor.press('ControlOrMeta+b')
     await page.getByRole('button', { name: 'Salvar anotação' }).click()
     // Passar o mouse no grifo já mostra o comentário
-    const hovered = (await page.locator('[data-page="2"] [data-highlight]').first().boundingBox())!
-    await page.mouse.move(hovered.x + 6, hovered.y + hovered.height / 2)
-    await expect(page.getByRole('tooltip')).toHaveText('primeira ideia')
+    await expect(page.getByRole('button', { name: 'Salvar anotação' })).toHaveCount(0)
+    // No CI, a caixa ainda está fechando e o grifo redesenhando: repete o movimento até a prévia aparecer.
+    await expect(async () => {
+      await page.mouse.move(0, 0)
+      const hovered = (await page.locator('[data-page="2"] [data-highlight]').first().boundingBox())!
+      await page.mouse.move(hovered.x + 6, hovered.y + hovered.height / 2)
+      await expect(page.getByRole('tooltip')).toHaveText('primeira ideia', { timeout: 1000 })
+    }).toPass()
     await clickMark()
     await page.getByRole('button', { name: 'Editar anotação' }).filter({ hasText: 'Editar anotação' }).click()
     // O que não foi salvo volta ao reabrir (clicar fora não apaga)
