@@ -82,10 +82,10 @@ export function registerAiIpc(db: Database): void {
   ipcMain.handle(IPC.aiModels, (_e, provider: unknown) => listModels(clientConfig(db, assertProvider(provider)), AbortSignal.timeout(20_000)))
 
   // "Ler junto": só as frases faladas/escritas da aula vão para a IA.
-  const asker = (provider = getSettings(db).aiProvider, quick = false): Ask => {
+  const asker = (provider = getSettings(db).aiProvider, quick = false, timeoutMs?: number): Ask => {
     if (provider === 'none') throw new Error('Escolha um provedor de IA nas Configurações.')
     const config = clientConfig(db, provider)
-    return async ({ system, user }) => (await chat(config, { system, messages: [{ role: 'user', content: user }], maxTokens: 8000, json: true, quick })).text
+    return async ({ system, user }) => (await chat(config, { system, messages: [{ role: 'user', content: user }], maxTokens: 8000, json: true, quick, timeoutMs })).text
   }
   // Uma tradução por vez; o andamento fica aqui para a tela reencontrar ao voltar para a aula.
   let translating: { lessonId: number; provider: AiProvider; done: number; total: number; result: Promise<(string | null)[]> } | null = null
@@ -111,7 +111,7 @@ export function registerAiIpc(db: Database): void {
     })
     return current.result
   })
-  ipcMain.handle(IPC.aiWordMeaning, (_e, word: unknown, sentence: unknown) => wordMeaning(String(word).slice(0, 100), String(sentence).slice(0, 1000), asker(undefined, true)))
+  ipcMain.handle(IPC.aiWordMeaning, (_e, word: unknown, sentence: unknown) => wordMeaning(String(word).slice(0, 100), String(sentence).slice(0, 1000), asker(undefined, true, 60_000)))
 
   ipcMain.handle(IPC.aiSource, (_e, ref: AiSourceRef) => resolveSource(db, ref))
 

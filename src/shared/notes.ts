@@ -104,3 +104,14 @@ export interface SendNotesResult {
   pageId: number
   notes: number
 }
+
+/** Anotação na lixeira. */
+export interface DeletedNote {
+  id: number
+  body: string
+  timestampSec: number | null
+  page: number | null
+  deletedAt: number
+  lessonTitle: string
+  courseTitle: string
+}

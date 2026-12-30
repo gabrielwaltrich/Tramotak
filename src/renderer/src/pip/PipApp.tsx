@@ -164,10 +164,19 @@ export function PipApp() {
     video.playbackRate = playback.rate
     video.volume = playback.volume
     video.muted = playback.muted
-    const apply = () => Array.from(video.textTracks).forEach((t, i) => (t.mode = i === track ? 'showing' : 'disabled'))
+    // Só a escolhida fica ligada, mesmo que outra se ligue sozinha depois (o Chromium escolhe pelo idioma do sistema).
+    const apply = () =>
+      Array.from(video.textTracks).forEach((t, i) => {
+        const mode = i === track ? 'showing' : 'disabled'
+        if (t.mode !== mode) t.mode = mode
+      })
     apply()
     video.textTracks.addEventListener('addtrack', apply)
-    return () => video.textTracks.removeEventListener('addtrack', apply)
+    video.textTracks.addEventListener('change', apply)
+    return () => {
+      video.textTracks.removeEventListener('addtrack', apply)
+      video.textTracks.removeEventListener('change', apply)
+    }
   }, [playback, track, load?.seq])
 
   const togglePlay = useCallback(() => {
@@ -433,7 +442,11 @@ export function PipApp() {
               <ChevronDown size={14} />
             </IconButton>
             {menu === 'subtitles' && (
-              <div role="menu" className="absolute top-full left-0 z-20 mt-1 max-h-[55vh] w-52 overflow-y-auto rounded-lg border border-white/10 bg-black/90 p-1 text-xs text-white">
+              <div
+                role="menu"
+                // Sem isto o clique começa um arrasto da janela, que fecha o menu antes de escolher.
+                onPointerDown={(e) => e.stopPropagation()}
+                className="absolute top-full left-0 z-20 mt-1 max-h-[55vh] w-52 overflow-y-auto rounded-lg border border-white/10 bg-black/90 p-1 text-xs text-white">
                 {[{ lang: 'off', label: 'Desligadas' }, ...tracks.map((t) => ({ lang: t.lang ?? '', label: isAi(t.lang) ? t.name : subtitleLabel(t.lang, t.name) }))].map((o, i) => (
                   <button
                     key={i}

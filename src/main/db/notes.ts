@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Note } from '@shared/course'
 import type { Block, Page } from '@shared/notebooks'
-import { groupByLesson, noteMarkdown, suggestedPageTitle, type NoteEntry, type SendNotesRequest, type SendNotesResult } from '@shared/notes'
+import { groupByLesson, noteMarkdown, suggestedPageTitle, type DeletedNote, type NoteEntry, type SendNotesRequest, type SendNotesResult } from '@shared/notes'
 import { getCourseDetail, orderedLessons } from './courses'
 import { transaction, type Database } from './database'
 import { createNotebook, createPage, getNotebook, getPage, savePage } from './notebooks'
@@ -66,8 +66,37 @@ export function updateNote(db: Database, id: number, body: string, now = Math.fl
   return getNote(db, id)
 }
 
-export function deleteNote(db: Database, id: number): void {
-  db.prepare('DELETE FROM notes WHERE id = ?').run(id)
+const KEPT = 'lesson_id, timestamp_sec, page, asset_path, body_md, created_at, updated_at'
+
+/** Apagar manda para a lixeira; só esvaziando some de vez. */
+export function deleteNote(db: Database, id: number, now = Math.floor(Date.now() / 1000)): void {
+  transaction(db, () => {
+    db.prepare(`INSERT INTO deleted_notes (${KEPT}, deleted_at) SELECT ${KEPT}, ? FROM notes WHERE id = ?`).run(now, id)
+    db.prepare('DELETE FROM notes WHERE id = ?').run(id)
+  })
+}
+
+export function listDeletedNotes(db: Database): DeletedNote[] {
+  return db
+    .prepare(
+      `SELECT d.id, d.body_md AS body, d.timestamp_sec AS timestampSec, d.page, d.deleted_at AS deletedAt,
+              l.title AS lessonTitle, c.title AS courseTitle
+         FROM deleted_notes d JOIN lessons l ON l.id = d.lesson_id JOIN courses c ON c.id = l.course_id
+        ORDER BY d.deleted_at DESC, d.id DESC`
+    )
+    .all() as unknown as DeletedNote[]
+}
+
+export function restoreNote(db: Database, id: number): void {
+  transaction(db, () => {
+    const { changes } = db.prepare(`INSERT INTO notes (${KEPT}) SELECT ${KEPT} FROM deleted_notes WHERE id = ?`).run(id)
+    if (!changes) throw new Error('Anotação não encontrada na lixeira')
+    db.prepare('DELETE FROM deleted_notes WHERE id = ?').run(id)
+  })
+}
+
+export function emptyNoteTrash(db: Database): void {
+  db.prepare('DELETE FROM deleted_notes').run()
 }
 
 // ── Todas as anotações ──────────────────────────────────────────────────────

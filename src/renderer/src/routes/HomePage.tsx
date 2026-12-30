@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, CloudOff, FileText, Flame, FolderPlus, Layers, Play } from 'lucide-react'
@@ -10,6 +10,7 @@ import { PageHeader } from '../components/PageHeader'
 import { EmptyState } from '../components/EmptyState'
 import { Button } from '../components/Button'
 import { CourseCard } from '../components/CourseCard'
+import { byPosition, CourseGrid } from '../components/CourseGrid'
 import { GoalCard } from '../components/GoalCard'
 import { TodayTasks } from '../components/planner/TodayTasks'
 import { FirstSteps } from '../components/onboarding/FirstSteps'
@@ -91,7 +92,9 @@ export function HomePage() {
   const d = dashboard.data
   const cover = useCourseCover()
   const favorite = useFavorite()
-  const favorites = list.filter((c) => c.favorite).sort((a, b) => (a.position ?? -1) - (b.position ?? -1))
+  // Quem já organizou os cursos vê o Início na mesma ordem; senão, os usados por último.
+  const ordered = list.some((c) => c.position !== null) ? byPosition(list) : list
+  const favorites = ordered.filter((c) => c.favorite)
   // Sem favoritos, "Seus cursos" fica aberto; com eles, recolhido, até a pessoa escolher.
   const [shown, setShown] = useState(() => localStorage.getItem('home.courses'))
   const showAll = shown === null ? favorites.length === 0 : shown === '1'
@@ -99,10 +102,10 @@ export function HomePage() {
     localStorage.setItem('home.courses', showAll ? '0' : '1')
     setShown(showAll ? '0' : '1')
   }
-  const card = (c: CourseSummary) => (
+  const card = (c: CourseSummary, handle: ReactNode) => (
     <CourseCard
-      key={c.id}
       course={c}
+      handle={handle}
       onEdit={() => setEditing(c)}
       onPickCover={() => cover.pick(c)}
       onRemoveCover={() => cover.clear(c)}
@@ -181,7 +184,7 @@ export function HomePage() {
       {favorites.length > 0 && (
         <section className="mb-8" aria-label="Favoritos">
           <h2 className="mb-3 font-medium">Favoritos</h2>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-4">{favorites.map(card)}</div>
+          <CourseGrid className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-4" courses={favorites} order={ordered} card={card} />
         </section>
       )}
 
@@ -197,7 +200,7 @@ export function HomePage() {
               Ver todos
             </button>
           </div>
-          {showAll && <div className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-4">{list.slice(0, 4).map(card)}</div>}
+          {showAll && <CourseGrid className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-4" courses={ordered.slice(0, 4)} order={ordered} card={card} />}
         </section>
       )}
       <EditCourseDialog course={editing} onClose={() => setEditing(null)} />

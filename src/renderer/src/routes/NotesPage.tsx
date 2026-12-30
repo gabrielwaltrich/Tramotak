@@ -13,6 +13,7 @@ import { Segmented, TextArea, TextInput } from '../components/Field'
 import { Formatting } from '../components/FormatBar'
 import { RichText } from '../components/RichText'
 import { useToast } from '../components/Toast'
+import { NoteTrash } from '../components/notes/NoteTrash'
 import { SendToNotebookDialog } from '../components/notes/SendToNotebookDialog'
 import { CardFromNoteDialog } from '../components/flashcards/CardFromNoteDialog'
 import { editedTime, NoteTimeField } from '../components/notes/NoteTimeField'
@@ -26,7 +27,7 @@ const lessonUrl = (n: Pick<NoteEntry, 'lessonId' | 'timestampSec' | 'page' | 'as
 export function NotesPage() {
   const [params, setParams] = useSearchParams()
   const courseFilter = Number(params.get('course')) || null
-  const view = params.get('view') === 'destaques' ? 'destaques' : 'notes'
+  const view = params.get('view') === 'destaques' ? 'destaques' : params.get('view') === 'lixeira' ? 'lixeira' : 'notes'
   const [text, setText] = useState('')
   const [sort, setSort] = useState<Sort>('course')
   const [selected, setSelected] = useState<Set<number>>(new Set())
@@ -90,7 +91,7 @@ export function NotesPage() {
         }
       />
 
-      <div className="mb-4">
+      <div className="mb-4 flex items-center justify-between gap-3">
         <Segmented
           label="Mostrar"
           value={view}
@@ -100,9 +101,21 @@ export function NotesPage() {
             { value: 'destaques', label: 'Destaques' }
           ]}
         />
+        <button
+          type="button"
+          aria-pressed={view === 'lixeira'}
+          aria-label="Lixeira"
+          title="Lixeira"
+          onClick={() => setParams(view === 'lixeira' ? {} : { view: 'lixeira' })}
+          className={`rounded-md p-2 hover:bg-surface-2 ${view === 'lixeira' ? 'bg-surface-2 text-text' : 'text-muted'}`}
+        >
+          <Trash2 size={16} />
+        </button>
       </div>
 
-      {view === 'destaques' ? (
+      {view === 'lixeira' ? (
+        <NoteTrash />
+      ) : view === 'destaques' ? (
         <HighlightsList />
       ) : notes.isPending ? (
         <div className="grid place-items-center py-20 text-muted">

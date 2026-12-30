@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BookOpen, GripVertical, Loader2, Plus, Search, SearchX } from 'lucide-react'
+import { BookOpen, Loader2, Plus, Search, SearchX } from 'lucide-react'
 import type { CourseSort, CourseSummary } from '@shared/course'
 import { percent, plural } from '@shared/format'
 import { matches } from '@shared/search'
@@ -11,6 +11,7 @@ import { EmptyState } from '../components/EmptyState'
 import { Button } from '../components/Button'
 import { TextInput } from '../components/Field'
 import { CourseCard } from '../components/CourseCard'
+import { byPosition, CourseGrid } from '../components/CourseGrid'
 import { ImportDialog } from '../components/ImportDialog'
 import { EditCourseDialog } from '../components/EditCourseDialog'
 import { DeleteCourseDialog } from '../components/DeleteCourseDialog'
@@ -28,8 +29,7 @@ const SORTS: { value: CourseSort; label: string }[] = [
 function sortCourses(courses: CourseSummary[], sort: CourseSort): CourseSummary[] {
   if (sort === 'recent') return courses // o main já devolve por uso recente
   const sorted = [...courses]
-  // Curso ainda não posicionado (recém-importado) vai para o começo.
-  if (sort === 'manual') return sorted.sort((a, b) => (a.position ?? -1) - (b.position ?? -1))
+  if (sort === 'manual') return byPosition(courses)
   if (sort === 'title') sorted.sort((a, b) => a.title.localeCompare(b.title, 'pt-BR', { numeric: true }))
   else sorted.sort((a, b) => percent(b.completedCount, b.lessonCount) - percent(a.completedCount, a.lessonCount))
   return sorted
@@ -66,29 +66,12 @@ export function CoursesPage() {
     localStorage.setItem('courses.sort', value)
     setChosenSort(value)
   }
-  const [dragging, setDragging] = useState<number | null>(null)
   const favorite = useFavorite()
 
   const courses = useQuery({ queryKey: queryKeys.courses, queryFn: () => window.api.courses.list() })
 
   // Quem já arrastou algum curso continua na própria ordem.
   const sort: CourseSort = chosenSort ?? (courses.data?.some((c) => c.position !== null) ? 'manual' : 'recent')
-
-  /** Põe um curso no lugar de outro e guarda a ordem inteira (a que está na tela passa a ser a escolhida). */
-  const move = async (from: number, to: number) => {
-    const order = sortCourses(courses.data ?? [], sort).map((c) => c.id)
-    const a = order.indexOf(from)
-    const b = order.indexOf(to)
-    if (a < 0 || b < 0 || a === b) return
-    order.splice(b, 0, ...order.splice(a, 1))
-    queryClient.setQueryData<CourseSummary[]>(queryKeys.courses, (all) => all?.map((c) => ({ ...c, position: order.indexOf(c.id) })))
-    setSort('manual')
-    try {
-      await window.api.courses.setOrder(order)
-    } catch (error) {
-      toast(errorMessage(error), 'error')
-    }
-  }
 
   const visible = useMemo(
     () => sortCourses((courses.data ?? []).filter((c) => matches(query, c.title, c.rootPath)), sort),
@@ -190,60 +173,28 @@ export function CoursesPage() {
           {visible.length === 0 ? (
             <EmptyState icon={<SearchX size={22} />} title="Nenhum curso encontrado" description={`Nada corresponde a “${query}”.`} />
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-5">
-              {visible.map((course, i) => (
-                <div
-                  key={course.id}
-                  className={`grid ${dragging === course.id ? 'opacity-50' : ''}`}
-                  onDragOver={(e) => dragging !== null && e.preventDefault()}
-                  onDrop={(e) => {
-                    e.preventDefault()
-                    if (dragging !== null) void move(dragging, course.id)
-                    setDragging(null)
-                  }}
-                >
-                  <CourseCard
-                    course={course}
-                    revalidating={revalidating.has(course.id)}
-                    onEdit={() => setEditing(course)}
-                    onRevalidate={() => revalidate(course)}
-                    onRelocate={() => relocate(course)}
-                    onDelete={() => setDeleting(course)}
-                    onPickCover={() => cover.pick(course)}
-                    onRemoveCover={() => cover.clear(course)}
-                    onToggleFavorite={() => void favorite(course)}
-                    handle={
-                      // Com busca, a lista está incompleta: arrastar embaralharia os escondidos.
-                      !query && (
-                        <button
-                          type="button"
-                          draggable
-                          onDragStart={(e) => {
-                            setDragging(course.id)
-                            e.dataTransfer.effectAllowed = 'move'
-                            const card = e.currentTarget.closest('article')
-                            if (card) e.dataTransfer.setDragImage(card, 20, 20)
-                          }}
-                          onDragEnd={() => setDragging(null)}
-                          onKeyDown={(e) => {
-                            const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : 0
-                            if (!step) return
-                            e.preventDefault()
-                            const other = visible[i + step]
-                            if (other) void move(course.id, other.id)
-                          }}
-                          aria-label={`Mover ${course.title}`}
-                          title="Arraste para organizar (ou use as setas)"
-                          className="cursor-grab rounded p-1 text-muted hover:bg-surface-2"
-                        >
-                          <GripVertical size={16} />
-                        </button>
-                      )
-                    }
-                  />
-                </div>
-              ))}
-            </div>
+            <CourseGrid
+              className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-5"
+              courses={visible}
+              order={sortCourses(list, sort)}
+              // Com busca, a lista está incompleta: arrastar embaralharia os escondidos.
+              sortable={!query}
+              onMoved={() => setSort('manual')}
+              card={(course, handle) => (
+                <CourseCard
+                  course={course}
+                  handle={handle}
+                  revalidating={revalidating.has(course.id)}
+                  onEdit={() => setEditing(course)}
+                  onRevalidate={() => revalidate(course)}
+                  onRelocate={() => relocate(course)}
+                  onDelete={() => setDeleting(course)}
+                  onPickCover={() => cover.pick(course)}
+                  onRemoveCover={() => cover.clear(course)}
+                  onToggleFavorite={() => void favorite(course)}
+                />
+              )}
+            />
           )}
         </>
       )}

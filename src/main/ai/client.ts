@@ -32,6 +32,8 @@ export interface ChatRequest {
   /** Guarda as instruções em cache entre perguntas (Claude; nos outros é automático). */
   cacheSystem?: boolean
   /** Resposta curta e imediata (tradução de uma palavra): sem o "raciocínio" do modelo, que é o que demora. */
+  /** Espera máxima; o padrão é longo, para gerações grandes. */
+  timeoutMs?: number
   quick?: boolean
 }
 
@@ -102,8 +104,12 @@ async function send(
   return response
 }
 
-async function request(config: AiClientConfig, url: string, init: RequestInit, signal: AbortSignal | undefined, fetchImpl: Fetch): Promise<unknown> {
-  const body = await (await send(config, url, init, signal, fetchImpl)).text()
+async function request(config: AiClientConfig, url: string, init: RequestInit, signal: AbortSignal | undefined, fetchImpl: Fetch, timeoutMs?: number): Promise<unknown> {
+  const response = await send(config, url, init, signal, fetchImpl, timeoutMs)
+  // O tempo limite também vale enquanto a resposta chega.
+  const body = await response.text().catch((error: unknown) => {
+    throw new Error(error instanceof Error && error.name === 'TimeoutError' ? 'A IA demorou demais para responder' : 'A resposta da IA foi interrompida', { cause: error })
+  })
   try {
     return JSON.parse(body)
   } catch {
@@ -119,6 +125,8 @@ function requireKey(config: AiClientConfig): string {
 /** O Gemini pensa antes de responder por padrão; para uma palavra isso só acrescenta segundos. */
 export function geminiQuick(model: string): { thinkingConfig?: { thinkingBudget: number } | { thinkingLevel: string } } {
   if (/^gemini-2\.5-flash/.test(model)) return { thinkingConfig: { thinkingBudget: 0 } }
+  // Os Flash-Lite 3.x já vêm no mínimo; pedir 'low' faria pensar mais.
+  if (/^gemini-3.*flash-lite/.test(model)) return { thinkingConfig: { thinkingLevel: 'minimal' } }
   if (/^gemini-3.*flash/.test(model)) return { thinkingConfig: { thinkingLevel: 'low' } }
   return {}
 }
@@ -220,7 +228,7 @@ const geminiText = (chunk: GeminiChunk) => (chunk.candidates?.[0]?.content?.part
 /** Manda um pedido e devolve o texto da resposta (e as fontes, se pesquisou). */
 export async function chat(config: AiClientConfig, req: ChatRequest, signal?: AbortSignal, fetchImpl: Fetch = fetch): Promise<ChatResult> {
   const { url, init } = buildRequest(config, req, false)
-  const data = await request(config, url, init, signal, fetchImpl)
+  const data = await request(config, url, init, signal, fetchImpl, req.timeoutMs)
   switch (config.provider) {
     case 'anthropic': {
       const d = data as { content?: AnthropicBlock[]; stop_reason?: string }

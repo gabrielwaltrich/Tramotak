@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BookmarkPlus, X } from 'lucide-react'
+import { AI_PROVIDERS } from '@shared/ai'
 import { errorMessage, queryKeys } from '../../lib/api'
 import { Button } from '../Button'
 import { TextInput } from '../Field'
@@ -27,6 +28,10 @@ export function MineWordForm({ mined, lessonId, onClose }: { mined: MinedWord; l
     staleTime: Infinity,
     retry: false
   })
+  // Qual IA está traduzindo: um modelo gratuito na fila é o motivo comum de demora.
+  const settings = useQuery({ queryKey: queryKeys.settings, queryFn: () => window.api.settings.get() })
+  const provider = settings.data && settings.data.aiProvider !== 'none' ? settings.data.aiProvider : null
+  const who = provider ? `${AI_PROVIDERS[provider].label} · ${settings.data!.aiModels[provider]}` : null
   // Esc fecha sem salvar, mesmo com o foco fora do campo.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -95,7 +100,7 @@ export function MineWordForm({ mined, lessonId, onClose }: { mined: MinedWord; l
     >
       <p className="w-full px-1 text-sm" aria-live="polite">
         <strong>{mined.word}</strong>
-        {translation.isFetching && <span className="text-muted"> · traduzindo…</span>}
+        {translation.isFetching && <span className="text-muted"> · traduzindo{who ? ` com ${who}` : ''}…</span>}
         {!translation.isFetching && ai && <span> → {ai}</span>}
         {!translation.isFetching && translation.isError && (
           <span className="text-muted">

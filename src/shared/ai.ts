@@ -35,7 +35,7 @@ export const AI_PROVIDERS: Record<AiProvider, AiProviderInfo> = {
     needsKey: true,
     cloud: true,
     defaultModel: 'gemini-2.5-flash',
-    suggestions: ['gemini-2.5-flash', 'gemini-2.5-flash-lite'],
+    suggestions: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3.5-flash-lite'],
     keyPlaceholder: 'AIza…',
     maxSourceChars: 150_000,
     tagline: 'Grátis com a sua conta Google',

@@ -527,5 +527,19 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE words ADD COLUMN translation TEXT NOT NULL DEFAULT '';
   ALTER TABLE words ADD COLUMN page INTEGER;
   ALTER TABLE words ADD COLUMN asset_path TEXT;
+  `,
+  /* 24 — lixeira de anotações. Tabela à parte: a nota apagada sai de `notes` (busca e sincronização tratam como
+     exclusão) e volta como nova se for restaurada. Removida a aula ou o curso, a lixeira deles vai junto. */ `
+  CREATE TABLE deleted_notes (
+    id            INTEGER PRIMARY KEY,
+    lesson_id     INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+    timestamp_sec REAL,
+    page          INTEGER,
+    asset_path    TEXT,
+    body_md       TEXT    NOT NULL,
+    created_at    INTEGER NOT NULL,
+    updated_at    INTEGER NOT NULL,
+    deleted_at    INTEGER NOT NULL
+  );
   `
 ]

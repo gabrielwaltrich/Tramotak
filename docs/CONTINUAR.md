@@ -2,7 +2,8 @@
 
 ## Estado atual
 
-- **v0.10.3 (pré-lançamento):** treino por trecho, estilos de legenda, legenda da IA na janela flutuante, migration 23 (tradução e página no vocabulário). A janela flutuante não aplica o estilo de legenda escolhido. Busca de letra (lrclib.net), modo letra e formatação nas anotações (`src/shared/textStyle.ts`). Favoritos e ordem dos cursos nas preferências internas. Próxima: lixeira de anotações.
+- **v0.10.3 (pré-lançamento):** treino por trecho, estilos de legenda, legenda da IA na janela flutuante, migration 23 (tradução e página no vocabulário). A janela flutuante não aplica o estilo de legenda escolhido. Busca de letra (lrclib.net), modo letra e formatação nas anotações (`src/shared/textStyle.ts`). Favoritos e ordem dos cursos nas preferências internas.
+- **v0.10.4 (pré-lançamento):** lixeira de anotações (migration 24), arrastar cursos no Início e correções da janela flutuante. Ideia em aberto: dicionário offline (FreeDict) para palavra solta.
 - **v0.10.2 (pré-lançamento):** legenda em português no vídeo, escolha da IA e percentual na tradução, shadowing manual, destaques e anotações editáveis no PDF, migration 22 (áudio antigo toca no player). Ideia em aberto: acender palavra por palavra (exige horários por palavra).
 - **v0.10.1 (pré-lançamento):** tradução por IA com contexto, glossário por aula e "Refazer tradução". A qualidade com um modelo real ainda não foi avaliada.
 - **v0.10.0 (pré-lançamento):** áudio como aula, PDF ao lado, Ler junto, shadowing, tradução e Vocabulário (migration 21, só no desktop, sem sync). Falta o dono testar com uso real.

@@ -33,7 +33,7 @@ export function CourseCard({ course, onEdit, onRevalidate, onRelocate, onDelete,
   onPickCover?: () => void
   onRemoveCover?: () => void
   onToggleFavorite?: () => void
-  /** Alça de arrastar (Meus Cursos). */
+  /** Alça de arrastar, no canto oposto ao de remover. */
   handle?: ReactNode
   revalidating?: boolean
 }) {
@@ -63,6 +63,7 @@ export function CourseCard({ course, onEdit, onRevalidate, onRelocate, onDelete,
           <X size={15} />
         </button>
       )}
+      {handle}
       {/* A capa só repete o botão do título logo abaixo: fora do teclado e dos leitores de tela para não ter dois "Abrir". */}
       <button type="button" onClick={open} className="text-left" tabIndex={-1} aria-hidden="true">
         {course.coverVersion !== null ? (
@@ -97,7 +98,6 @@ export function CourseCard({ course, onEdit, onRevalidate, onRelocate, onDelete,
               <Star size={16} fill={course.favorite ? 'currentColor' : 'none'} />
             </button>
           )}
-          {handle}
           {(onEdit || onRevalidate || onDelete || onPickCover) && (
             <Menu
               label={`Ações de ${course.title}`}

@@ -3,7 +3,7 @@ import { BrowserWindow, dialog, ipcMain } from 'electron'
 import { IPC } from '@shared/ipc'
 import type { SendNotesRequest } from '@shared/notes'
 import type { Database } from '../db/database'
-import { createNote, deleteNote, listAllNotes, listNotes, sendNotesToNotebook, updateNote } from '../db/notes'
+import { createNote, deleteNote, emptyNoteTrash, listDeletedNotes, restoreNote, listAllNotes, listNotes, sendNotesToNotebook, updateNote } from '../db/notes'
 
 function assertId(id: unknown): number {
   if (!Number.isInteger(id)) throw new Error('Identificador inválido')
@@ -34,6 +34,9 @@ export function registerNoteIpc(db: Database): void {
     updateNote(db, assertId(id), body, undefined, typeof timestampSec === 'number' ? timestampSec : undefined)
   )
   ipcMain.handle(IPC.notesDelete, (_e, id: number) => deleteNote(db, assertId(id)))
+  ipcMain.handle(IPC.notesTrash, () => listDeletedNotes(db))
+  ipcMain.handle(IPC.notesRestore, (_e, id: unknown) => restoreNote(db, assertId(id)))
+  ipcMain.handle(IPC.notesEmptyTrash, () => emptyNoteTrash(db))
   ipcMain.handle(IPC.notesAll, (_e, courseId: unknown) => listAllNotes(db, optionalId(courseId)))
   ipcMain.handle(IPC.notesToNotebook, (_e, request: SendNotesRequest) =>
     sendNotesToNotebook(db, {

@@ -1407,6 +1407,27 @@ test('Início: capa personalizada no curso e exclusão pelo menu', async () => {
   }
 })
 
+test('lixeira de anotações: o que se apaga pode ser restaurado', async () => {
+  const { app, page } = await launch()
+  const body = 'vai para a lixeira'
+  await page.evaluate(async (text) => {
+    const [course] = await window.api.courses.list()
+    const id = (await window.api.courses.get(course.id)).resumeLessonId!
+    await window.api.notes.delete((await window.api.notes.create({ lessonId: id, timestampSec: null, body: text })).id)
+  }, body)
+  await page.getByRole('link', { name: 'Anotações' }).click()
+  await page.getByRole('button', { name: 'Lixeira' }).click()
+  const row = page.getByRole('list', { name: 'Lixeira' }).getByRole('listitem').filter({ hasText: body })
+  await row.getByRole('button', { name: 'Restaurar' }).click()
+  await expect(row).toHaveCount(0)
+  // Deixa como estava para os testes seguintes.
+  await page.evaluate(async (text) => {
+    for (const n of await window.api.notes.all()) if (n.body === text) await window.api.notes.delete(n.id)
+    await window.api.notes.emptyTrash()
+  }, body)
+  await app.close()
+})
+
 test('favoritos no Início e ordem própria dos cursos', async () => {
   const { app, page } = await launch()
     await page.getByRole('link', { name: 'Meus Cursos' }).click()

@@ -189,12 +189,20 @@ export function VideoPlayer({ compact = false, lesson, videoRef, startAt = null,
   useEffect(() => {
     const video = videoRef.current
     if (!video) return
+    // Só a escolhida fica ligada, mesmo que outra se ligue sozinha depois (o Chromium escolhe pelo idioma do sistema).
     const apply = () => {
-      Array.from(video.textTracks).forEach((t, i) => (t.mode = i === track ? 'showing' : 'disabled'))
+      Array.from(video.textTracks).forEach((t, i) => {
+        const mode = i === track ? 'showing' : 'disabled'
+        if (t.mode !== mode) t.mode = mode
+      })
     }
     apply()
     video.textTracks.addEventListener('addtrack', apply)
-    return () => video.textTracks.removeEventListener('addtrack', apply)
+    video.textTracks.addEventListener('change', apply)
+    return () => {
+      video.textTracks.removeEventListener('addtrack', apply)
+      video.textTracks.removeEventListener('change', apply)
+    }
   }, [track, videoRef, lesson.id, aiUrl])
 
   useEffect(() => {

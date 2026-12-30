@@ -3,7 +3,7 @@ import type { DeckDetail, DeckSummary, CardView, ImportResult, NewCard, StudyNex
 import type { DeckOptions, Rating } from './srs'
 import type { CalendarDay, Task, TaskInput, TaskStatus } from './planner'
 import type { PlanPreview, PlanSettings, StudyPlanView } from './studyPlan'
-import type { NoteEntry, SendNotesRequest, SendNotesResult } from './notes'
+import type { DeletedNote, NoteEntry, SendNotesRequest, SendNotesResult } from './notes'
 import type { HistoryEntry, HistoryFilter, ProgressData } from './progress'
 import type { AttemptAnswerState, AttemptView, BankAnalytics, BankSummary, Exam, ExamSelection, ExamSettings } from './exams'
 import type { Question, QuestionAnswer, QuestionInput } from './questions'
@@ -143,6 +143,9 @@ export const IPC = {
   notesCreate: 'notes:create',
   notesUpdate: 'notes:update',
   notesDelete: 'notes:delete',
+  notesTrash: 'notes:trash',
+  notesRestore: 'notes:restore',
+  notesEmptyTrash: 'notes:emptyTrash',
   notesAll: 'notes:all',
   notesToNotebook: 'notes:toNotebook',
   notesExport: 'notes:export',
@@ -811,6 +814,10 @@ export interface TramotakApi {
     /** `timestampSec` troca o horário (só em anotação de vídeo). */
     update(id: number, body: string, timestampSec?: number): Promise<Note>
     delete(id: number): Promise<void>
+    /** Lixeira: o que foi apagado e ainda pode voltar. */
+    trash(): Promise<DeletedNote[]>
+    restore(id: number): Promise<void>
+    emptyTrash(): Promise<void>
     /** Todas as anotações (ou só as de um curso), com aula, módulos e curso. */
     all(courseId?: number | null): Promise<NoteEntry[]>
     /** Leva anotações para um caderno (novo ou existente, página nova ou no fim de uma existente). */
