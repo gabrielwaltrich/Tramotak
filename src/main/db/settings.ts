@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyGoalMinutes: 60,
   openAtLogin: false,
   closeToTray: false,
+  startInTray: false,
   notificationsEnabled: true,
   notifyLeadMinutes: 5,
   conversionArgs: DEFAULT_CONVERSION_ARGS,
@@ -60,7 +61,7 @@ function validate(patch: Partial<AppSettings>): Partial<AppSettings> {
     if (!LEAD_OPTIONS.includes(patch.notifyLeadMinutes)) throw new Error('Antecedência deve ser 0, 5, 10 ou 15 minutos')
     out.notifyLeadMinutes = patch.notifyLeadMinutes
   }
-  for (const key of ['openAtLogin', 'closeToTray'] as const) {
+  for (const key of ['openAtLogin', 'closeToTray', 'startInTray'] as const) {
     const value = patch[key]
     if (value === undefined) continue
     if (typeof value !== 'boolean') throw new Error('Valor inválido para as opções do sistema')

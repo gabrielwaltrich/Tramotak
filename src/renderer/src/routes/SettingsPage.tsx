@@ -154,11 +154,11 @@ function NotificationSettings({ enabled, lead }: { enabled: boolean; lead: (type
   )
 }
 
-function SystemSettings({ openAtLogin, closeToTray }: { openAtLogin: boolean; closeToTray: boolean }) {
+function SystemSettings({ openAtLogin, closeToTray, startInTray }: { openAtLogin: boolean; closeToTray: boolean; startInTray: boolean }) {
   const queryClient = useQueryClient()
   const toast = useToast()
   const save = useMutation({
-    mutationFn: (patch: { openAtLogin?: boolean; closeToTray?: boolean }) => window.api.settings.update(patch),
+    mutationFn: (patch: { openAtLogin?: boolean; closeToTray?: boolean; startInTray?: boolean }) => window.api.settings.update(patch),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.settings }),
     onError: (error) => toast(errorMessage(error), 'error')
   })
@@ -167,6 +167,13 @@ function SystemSettings({ openAtLogin, closeToTray }: { openAtLogin: boolean; cl
       <Toggle checked={openAtLogin} onChange={(v) => save.mutate({ openAtLogin: v })}>
         Iniciar o Tramotak junto com o computador
       </Toggle>
+      {openAtLogin && (
+        <div className="pl-7">
+          <Toggle checked={startInTray} onChange={(v) => save.mutate({ startInTray: v })}>
+            Ao iniciar com o computador, ficar só na bandeja
+          </Toggle>
+        </div>
+      )}
       <Toggle checked={closeToTray} onChange={(v) => save.mutate({ closeToTray: v })}>
         Ao fechar a janela, continuar aberto na bandeja do sistema
       </Toggle>
@@ -204,7 +211,7 @@ export function SettingsPage() {
       </Section>
 
       <Section title="Sistema" description="Como o Tramotak se comporta no seu computador.">
-        {settings.data && <SystemSettings openAtLogin={settings.data.openAtLogin} closeToTray={settings.data.closeToTray} />}
+        {settings.data && <SystemSettings openAtLogin={settings.data.openAtLogin} closeToTray={settings.data.closeToTray} startInTray={settings.data.startInTray} />}
       </Section>
 
       <Section title="Notificações" description="Avisos do sistema para blocos de estudo com horário e um resumo do dia (a partir das 8h).">

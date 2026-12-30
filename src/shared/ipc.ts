@@ -55,6 +55,8 @@ export interface AppSettings {
   openAtLogin: boolean
   /** Fechar a janela deixa o app rodando na bandeja do sistema. */
   closeToTray: boolean
+  /** Quando abre junto com o computador, fica só na bandeja, sem mostrar a janela. */
+  startInTray: boolean
   /** Notificações do sistema do Planner (blocos com horário e resumo do dia). */
   notificationsEnabled: boolean
   /** Antecedência do aviso de início de bloco, em minutos. */

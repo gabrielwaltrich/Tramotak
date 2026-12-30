@@ -29,6 +29,7 @@ import { startNewSyncIdentity } from './sync/identity'
 import { FolderBackup, withTimeout } from './backup/folder'
 import { getInternal, setInternal } from './db/settings'
 import { startNotifier } from './notifier'
+import { HIDDEN_FLAG } from './desktopEntry'
 import { applyOpenAtLogin, applyTray } from './system'
 import { Pomodoro } from './pomodoro'
 import { DurationScanner } from './media/durations'
@@ -54,6 +55,11 @@ let drive: DriveRuntime | undefined
 /** O backup na pasta ao fechar já rodou (o segundo `before-quit` segue direto). */
 let quitBackupDone = false
 let installingUpdate = false
+/** Aberto pelo início automático com "iniciar na bandeja": a janela é criada sem aparecer. */
+let startHidden = false
+
+const needsTray = (s: { closeToTray: boolean; openAtLogin: boolean; startInTray: boolean }) => s.closeToTray || (s.openAtLogin && s.startInTray)
+
 /** O app está saindo (menu da bandeja, atualização, sistema): a janela pode fechar. */
 let quitting = false
 
@@ -96,7 +102,8 @@ function createWindow(): void {
   })
 
   win.once('ready-to-show', () => {
-    win.show()
+    if (startHidden) startHidden = false
+    else win.show()
     // Gancho de teste: confirma que a janela abriu (usado para validar a reabertura depois de atualizar).
     if (process.env.TRAMOTAK_STARTED_FILE) writeFileSync(process.env.TRAMOTAK_STARTED_FILE, `${app.getVersion()} ${Date.now()}\n`, { flag: 'a' })
   })
@@ -141,8 +148,8 @@ function registerIpc(db: Database): void {
     const before = getSettings(db).pomodoro
     const settings = updateSettings(db, patch ?? {})
     pip?.settingsChanged(settings)
-    if (patch?.openAtLogin !== undefined) applyOpenAtLogin(settings.openAtLogin)
-    if (patch?.closeToTray !== undefined) applyTray(settings.closeToTray, showMainWindow)
+    if (patch?.openAtLogin !== undefined || patch?.startInTray !== undefined) applyOpenAtLogin(settings.openAtLogin, settings.startInTray)
+    if (patch?.openAtLogin !== undefined || patch?.closeToTray !== undefined || patch?.startInTray !== undefined) applyTray(needsTray(settings), showMainWindow)
     pomodoro?.settingsChanged(before, settings.pomodoro)
     return settings
   })
@@ -278,11 +285,13 @@ app.whenReady().then(() => {
     onImported: (courseId) => void durations.request(courseId)
   })
   scheduleAutoBackup(backupsDir)
+  const { openAtLogin, startInTray } = getSettings(db)
+  startHidden = process.argv.includes(HIDDEN_FLAG) && openAtLogin && startInTray
   createWindow()
-  const { openAtLogin, closeToTray } = getSettings(db)
+  const system = getSettings(db)
   // Refeito a cada abertura: o AppImage pode ter mudado de lugar.
-  if (openAtLogin) applyOpenAtLogin(true)
-  applyTray(closeToTray, showMainWindow)
+  if (system.openAtLogin) applyOpenAtLogin(true, system.startInTray)
+  applyTray(needsTray(system), showMainWindow)
   setTimeout(() => void durations.requestAll(), 3000)
 
   const updater = new Updater({

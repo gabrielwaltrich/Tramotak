@@ -20,5 +20,6 @@ describe('cores da legenda', () => {
 describe('início automático no Linux', () => {
   it('cita o caminho do executável', () => {
     expect(desktopEntry('/home/a/Meus Apps/Tramotak 100%.AppImage')).toContain('Exec="/home/a/Meus Apps/Tramotak 100%%.AppImage"')
+    expect(desktopEntry('/opt/Tramotak/tramotak', true)).toContain('Exec="/opt/Tramotak/tramotak" --na-bandeja')
   })
 })
