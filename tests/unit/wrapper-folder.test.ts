@@ -29,6 +29,18 @@ describe('curso dentro de uma pasta que só o embrulha', () => {
     })
   }
 
+  it('mantém cada pasta de aula separada mesmo com arquivos e pastas ao lado do curso', async () => {
+    const fixture = await makeCourse([...course, 'guia.pdf', 'Extras/e.pdf'])
+    cleanup = fixture.cleanup
+    const scan = await scanCourse(fixture.root, { structure: 'submodules', numbering: 'dot' })
+    expect(scan.modules.map((m) => [m.title, m.children.map((c) => c.title)])).toEqual([
+      ['Curso › Level 1', ['1.1 Day of the Dead', '1.2 A Kiss']],
+      ['Curso › Level 2', ['2.1 Outra']],
+      ['Extras', []]
+    ])
+    expect(scan.lessons.map((l) => l.relPath)).toEqual(['guia.pdf'])
+  })
+
   it('não pula a pasta quando tudo cabe em módulo e submódulo', async () => {
     const fixture = await makeCourse(['Parte 1/Tema/a.mp4'])
     cleanup = fixture.cleanup

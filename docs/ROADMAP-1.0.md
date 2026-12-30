@@ -116,6 +116,7 @@ Prioridades revistas em 17/10/2026, depois do levantamento de apps parecidos e d
 - 🚧 **v0.10.5 (beta):** anotações formatadas ao vivo, ditado progressivo e `.ts` automático.
 - 🚧 **v0.10.6 (beta):** organizar pastas, bandeja e início automático, cores de legenda.
 - 🚧 **v0.10.7 (beta):** pastas do curso como no computador e aulas `.ts` antigas.
+- 🚧 **v0.10.8 (beta):** cada pasta de aulas separada em cursos com pastas fundas.
 
 ## 1.0.0 ⬜
 - Correções do beta.

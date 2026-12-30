@@ -244,6 +244,22 @@ function buildModule(
   return { title: cleanTitle(dir.name, numbering, false), relPath: dir.rel, lessons, children }
 }
 
+/**
+ * Módulos do topo quando há pastas mais fundas que módulo → submódulo: quem se junta são os níveis de CIMA (o nome
+ * vira “Curso › Level 1”), para cada pasta de aulas continuar separada, como no computador.
+ */
+function topModules(dir: DirNode, prefix: string, numbering: Numbering, collapse: boolean, warnings: ScanWarning[]): ScannedModule[] {
+  if (collapse && hasLessonFolderChildren(dir)) return []
+  return dir.dirs.filter(hasLessons).flatMap((child) => {
+    const name = cleanTitle(child.name, numbering, false)
+    const title = prefix ? `${prefix} › ${name}` : name
+    if (deepestLessonLevel(child, 0) <= 1) return [{ ...buildModule(child, 1, MAX_DEPTH, numbering, collapse, warnings), title }]
+    const own = ownLessons(child, numbering, collapse).map((i) => i.lesson)
+    const above: ScannedModule[] = own.length ? [{ title, relPath: child.rel, lessons: own, children: [] }] : []
+    return [...above, ...topModules(child, title, numbering, collapse, warnings)]
+  })
+}
+
 function collectStats(result: Pick<ScanResult, 'lessons' | 'modules'>, tree: DirNode): ScanStats {
   const stats: ScanStats = { modules: 0, lessons: 0, videos: 0, subtitles: 0, attachments: 0, totalBytes: 0 }
   const countLessons = (lessons: ScannedLesson[]) => {
@@ -309,8 +325,14 @@ export function scanTree(tree: DirNode, root: string, options: ScanOptions, warn
     : options.structure === 'submodules' ? 2
     : Math.min(Math.max(deepestLessonLevel(top, 0), 0), MAX_DEPTH)
 
-  const rootModule = buildModule(top, 0, maxDepth, options.numbering, collapse, warnings)
-  const result = { lessons: rootModule.lessons, modules: rootModule.children }
+  // Com dois níveis, os módulos vêm de `topModules`; o resto continua pela montagem recursiva.
+  let result: Pick<ScanResult, 'lessons' | 'modules'>
+  if (maxDepth === MAX_DEPTH) {
+    result = { lessons: ownLessons(top, options.numbering, collapse).map((i) => i.lesson), modules: topModules(top, '', options.numbering, collapse, warnings) }
+  } else {
+    const rootModule = buildModule(top, 0, maxDepth, options.numbering, collapse, warnings)
+    result = { lessons: rootModule.lessons, modules: rootModule.children }
+  }
 
   collectFileWarnings(root, result, warnings)
   const stats = collectStats(result, tree)

@@ -70,6 +70,7 @@ export function ReorganizeDialog({ course, onClose }: { course: Pick<CourseSumma
       <div className="space-y-4 text-sm">
         <p className="text-xs text-muted">Os arquivos não são movidos. O progresso e as anotações continuam nas mesmas aulas.</p>
         <Segmented label="Estrutura das pastas" value={structure} options={OPTIONS} onChange={setStructure} />
+        <p className="text-xs text-muted">“Módulos &gt; Submódulos &gt; Aulas” segue as pastas do computador: cada pasta com aulas fica separada.</p>
         {preview.isPending && <Loader2 className="animate-spin text-muted" />}
         {preview.isError && <p className="text-red-400">{errorMessage(preview.error)}</p>}
         {scan && (
