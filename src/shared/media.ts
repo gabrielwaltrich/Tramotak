@@ -54,6 +54,8 @@ export interface Compatibility {
   reason: string
   /** O único obstáculo é o HEVC: toca direto quando o computador decodifica (quem sabe disso é a interface). */
   hevcOnly?: boolean
+  /** Arquivo MPEG-TS (.ts) que precisa de conversão. */
+  mpegTs?: boolean
 }
 
 /**
@@ -74,6 +76,12 @@ export function parseProbe(stderr: string): ProbeResult {
 
 /** Decide o que fazer para o vídeo tocar no app, do mais barato ao mais caro. */
 export function compatibility(probe: ProbeResult, audioOnly = false): Compatibility {
+  const result = judge(probe, audioOnly)
+  // Gravação em .ts: o player converte sozinho.
+  return !result.playable && result.plan !== 'none' && probe.container?.split(',').includes('mpegts') ? { ...result, mpegTs: true } : result
+}
+
+function judge(probe: ProbeResult, audioOnly: boolean): Compatibility {
   if (audioOnly) {
     const codec = probe.audioCodec
     const ok = codec !== null && (AUDIO_OK.has(codec) || codec.startsWith('pcm_'))

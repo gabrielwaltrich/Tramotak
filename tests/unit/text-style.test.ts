@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { setColor, splitStyles, toggleStyle } from '@shared/textStyle'
+import { joinStyles, splitStyles } from '@shared/textStyle'
 
 describe('formatação das anotações', () => {
   it('lê negrito, itálico e sublinhado, inclusive um dentro do outro', () => {
@@ -12,16 +12,15 @@ describe('formatação das anotações', () => {
   it('não formata conta nem nome com sublinhados', () => {
     for (const text of ['2 * 3 * 4', 'meu__arquivo__x', '* item']) expect(splitStyles(text)).toEqual([{ value: text, styles: [] }])
   })
-  it('põe e tira a marca da seleção', () => {
-    const on = toggleStyle('uma palavra aqui', 4, 12, 'bold')
-    expect(on.value).toBe('uma **palavra** aqui')
-    expect(toggleStyle(on.value, on.start, on.end, 'bold').value).toBe('uma palavra aqui')
+  it('volta do que está na caixa para o texto com marcas, sem perder nada', () => {
+    for (const text of ['a **b *c*** __d__', 'ver {#ef4444|extração} aqui', '**{#ef4444|x}**', '> citação\n\n**um**\n*dois*', '***três***']) {
+      expect(splitStyles(joinStyles(splitStyles(text)))).toEqual(splitStyles(text))
+    }
   })
-  it('pinta, troca a cor e tira', () => {
-    const red = setColor('ver extração aqui', 4, 12, '#ef4444')
-    expect(red.value).toBe('ver {#ef4444|extração} aqui')
-    expect(setColor(red.value, red.start, red.end, '#3b82f6').value).toBe('ver {#3b82f6|extração} aqui')
-    expect(setColor(red.value, red.start, red.end, null).value).toBe('ver extração aqui')
-    expect(splitStyles('**{#ef4444|x}**')).toEqual([{ value: 'x', styles: ['bold'], color: '#ef4444' }])
+  it('junta vizinhos com a mesma marca, deixa espaços de fora e não atravessa linha', () => {
+    const part = (value: string, ...styles: ('bold' | 'italic')[]) => ({ value, styles })
+    expect(joinStyles([part('um ', 'bold'), part('dois', 'bold', 'italic')])).toBe('**um *dois***')
+    expect(joinStyles([part(' três ', 'bold')])).toBe(' **três** ')
+    expect(joinStyles([part('a\nb', 'italic')])).toBe('*a*\n*b*')
   })
 })

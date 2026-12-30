@@ -7,12 +7,11 @@ import { formatClock } from '@shared/format'
 import { noteWhere, type NoteEntry } from '@shared/notes'
 import { errorMessage, queryKeys } from '../../lib/api'
 import { Button } from '../Button'
-import { TextArea } from '../Field'
 import { useToast } from '../Toast'
 import { CardFromNoteDialog } from '../flashcards/CardFromNoteDialog'
 import { SendToNotebookDialog } from '../notes/SendToNotebookDialog'
 import { editedTime, NoteTimeField } from '../notes/NoteTimeField'
-import { Formatting } from '../FormatBar'
+import { RichEditor } from '../RichEditor'
 import { RichText } from '../RichText'
 
 function isTyping(target: EventTarget | null): boolean {
@@ -97,10 +96,9 @@ function NoteItem({ note, onSeek, onOpenPage, lessonId, onMakeCard, onSend }: {
       <div className="min-w-0 flex-1">
         {editing ? (
           <div className="space-y-2">
-            <Formatting onChange={setDraft}>
-              <TextArea
+            <RichEditor
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={setDraft}
                 onKeyDown={(e) => {
                   if (isSubmit(e) && newTime !== null) update.mutate()
                   if (e.key === 'Escape') {
@@ -110,9 +108,9 @@ function NoteItem({ note, onSeek, onOpenPage, lessonId, onMakeCard, onSend }: {
                   }
                 }}
                 autoFocus
-                aria-label="Editar anotação"
-              />
-            </Formatting>
+                label="Editar anotação"
+              className="min-h-24"
+            />
             {note.timestampSec !== null && <NoteTimeField value={time} onChange={setTime} invalid={newTime === null} />}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => (setEditing(false), setDraft(note.body))}>
@@ -193,14 +191,14 @@ export function NotesPanel({ lessonId, lessonTitle, course, notes, loading, getT
   const asEntries = (list: Note[]): NoteEntry[] =>
     list.map((n) => ({ ...n, lessonTitle, lessonKind: 'video', courseId: course.id, courseTitle: course.title, modulePath: [], lessonOrder: 0 }))
   const [draft, setDraft] = useState('')
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const composerRef = useRef<HTMLDivElement>(null)
   const queryClient = useQueryClient()
   const toast = useToast()
 
   const start = () => {
     const page = getPage?.() ?? null
     setComposing({ timestampSec: page === null ? getTime() : null, page })
-    requestAnimationFrame(() => textareaRef.current?.focus())
+    requestAnimationFrame(() => composerRef.current?.querySelector<HTMLElement>('[role=textbox]')?.focus())
   }
   const startRef = useRef(start)
   useEffect(() => {
@@ -257,20 +255,23 @@ export function NotesPanel({ lessonId, lessonTitle, course, notes, loading, getT
               'Nova anotação'
             )}
           </div>
-          <TextArea
-            ref={textareaRef}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (isSubmit(e) && draft.trim()) create.mutate()
-              if (e.key === 'Escape') {
-                e.stopPropagation()
-                cancel()
-              }
-            }}
-            placeholder="Escreva sua anotação…"
-            aria-label="Nova anotação"
-          />
+          <div ref={composerRef}>
+            <RichEditor
+              autoFocus
+              value={draft}
+              onChange={setDraft}
+              onKeyDown={(e) => {
+                if (isSubmit(e) && draft.trim()) create.mutate()
+                if (e.key === 'Escape') {
+                  e.stopPropagation()
+                  cancel()
+                }
+              }}
+              placeholder="Escreva sua anotação…"
+              label="Nova anotação"
+              className="min-h-20 bg-bg text-sm"
+            />
+          </div>
           <div className="flex items-center justify-between">
             <span className="text-xs text-muted">Ctrl+Enter salva · Esc cancela</span>
             <div className="flex gap-2">

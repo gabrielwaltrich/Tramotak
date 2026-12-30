@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ear, EyeOff, Languages, Loader2, Mic, MicVocal, PencilLine, Pickaxe, Play, RefreshCw, Repeat, Search } from 'lucide-react'
 import { formatClock } from '@shared/format'
-import { bareWord, checkDictation, currentLine, slicePhrase, type ReadAlongLine, type WordRange } from '@shared/readAlong'
+import { bareWord, currentLine, slicePhrase, type ReadAlongLine, type WordRange } from '@shared/readAlong'
 import { wordKey } from '@shared/words'
 import { SPOKEN_LANGUAGES } from '@shared/languages'
 import { errorMessage } from '../../lib/api'
@@ -11,6 +11,7 @@ import { useMediaJobs } from '../../lib/useMediaJobs'
 import { Button } from '../Button'
 import { TextArea, TextInput } from '../Field'
 import { useToast } from '../Toast'
+import { DictationResult } from './DictationResult'
 import { MineWordForm, type MinedWord } from './MineWordForm'
 import { ShadowingPanel, type TimedLine } from './ShadowingPanel'
 import { PhrasePicker } from './PhrasePicker'
@@ -107,7 +108,6 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
   const [range, setRange] = useState<Range | null>(null)
   const [practice, setPractice] = useState(0)
   const [typed, setTyped] = useState('')
-  const [result, setResult] = useState<ReturnType<typeof checkDictation> | null>(null)
   const listRef = useRef<HTMLOListElement>(null)
   /** Fim do trecho que o ditado está tocando: o áudio para ali. */
   const stopAt = useRef<number | null>(null)
@@ -179,7 +179,6 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
     setPractice(index)
     setPart(null)
     setTyped('')
-    setResult(null)
     play(line.start!, line.end)
   }
 
@@ -298,7 +297,6 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
             setPart(null)
             setPractice(Math.max(0, timed.indexOf(lines[active] as TimedLine)))
             setTyped('')
-            setResult(null)
           }}
           className={toggle(dictation)}
         >
@@ -468,39 +466,17 @@ export function ReadAlongPanel({ lessonId, title, videoRef }: { lessonId: number
             onChange={(range) => {
               setPart(range)
               setTyped('')
-              setResult(null)
               const next = slicePhrase(sentence, range)
               play(next.start, next.end)
             }}
           />
-          <form
-            className="flex flex-wrap gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              setResult(checkDictation(target.text, typed))
-            }}
-          >
+          <div className="flex flex-wrap gap-2">
             <Button type="button" onClick={() => play(target.start!, target.end)}>
               <Ear size={16} /> Ouvir
             </Button>
             <TextInput value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Escreva o que você ouviu" aria-label="Ditado" className="min-w-48 flex-1" />
-            <Button type="submit" disabled={!typed.trim()}>
-              Conferir
-            </Button>
-          </form>
-          {result && (
-            <p className="text-sm select-text" role="status">
-              <span className="mr-2 font-medium">{result.percent}%</span>
-              <span className="mr-2 text-xs text-muted">
-                {result.words.filter((w) => w.ok).length} de {result.words.length} palavras
-              </span>
-              {result.words.map((w, i) => (
-                <span key={i} className={w.ok ? 'text-green-400' : 'text-red-400 underline'}>
-                  {w.text}{' '}
-                </span>
-              ))}
-            </p>
-          )}
+          </div>
+          <DictationResult key={`${practice}:${target.text}`} expected={target.text} typed={typed} />
           <div className="flex gap-2">
             <Button type="button" onClick={() => goPractice(practice - 1)} disabled={practice <= 0}>
               Anterior

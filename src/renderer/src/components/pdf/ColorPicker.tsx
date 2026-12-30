@@ -68,7 +68,10 @@ export function ColorPicker({ onPick }: { onPick: (color: HighlightColor) => voi
           />
         </label>
       </div>
-      <button type="button" disabled={!usable} onClick={() => onPick(color)} aria-label="Usar esta cor" title="Usar esta cor" className="size-9 shrink-0 rounded-full border-2 border-text" style={{ background: color }} />
+      <button type="button" disabled={!usable} onClick={() => onPick(color)} aria-label="Usar esta cor" title="Usar esta cor" className="flex shrink-0 flex-col items-center gap-1 text-xs text-muted hover:text-text">
+        <span className="size-9 rounded-full border-2 border-text" style={{ background: color }} />
+        Usar
+      </button>
     </div>
   )
 }

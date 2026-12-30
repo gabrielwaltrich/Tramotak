@@ -35,33 +35,48 @@ export function splitStyles(text: string, styles: TextStyle[] = [], color?: stri
   ]
 }
 
-/** Pinta a seleção; pintar de novo troca a cor, e `null` tira. */
-export function setColor(value: string, start: number, end: number, color: string | null): { value: string; start: number; end: number } {
-  const open = /\{#[0-9a-fA-F]{6}\|$/.exec(value.slice(0, start))
-  if (open && value[end] === '}') {
-    start -= open[0].length
-    end += 1
-    value = value.slice(0, start) + value.slice(start + open[0].length, end - 1) + value.slice(end)
-    end -= open[0].length + 1
-  }
-  while (start < end && /\s/.test(value[start])) start++
-  while (end > start && /\s/.test(value[end - 1])) end--
-  if (!color || start === end) return { value, start, end }
-  // Cor não se aninha: as marcas que já estavam dentro saem.
-  const text = value.slice(start, end).replace(/\{#[0-9a-fA-F]{6}\||\}/g, '')
-  const mark = `{${color}|`
-  return { value: `${value.slice(0, start)}${mark}${text}}${value.slice(end)}`, start: start + mark.length, end: start + mark.length + text.length }
+/** O texto sem as marcas, para onde a formatação não aparece (frente de um flashcard). */
+export const plainText = (text: string): string =>
+  splitStyles(text)
+    .map((p) => p.value)
+    .join('')
+
+const MARK_ORDER: TextStyle[] = ['bold', 'underline', 'italic']
+
+/** O caminho de volta de `splitStyles`: trechos já formatados viram o texto com as marcas. */
+export function joinStyles(parts: StyledPart[]): string {
+  // Marca não atravessa linha.
+  return splitLines(parts).map((line) => wrap(line, 0)).join('\n')
 }
 
-/** Põe (ou tira) a marca em volta da seleção; sem seleção, deixa o cursor entre as marcas. */
-export function toggleStyle(value: string, start: number, end: number, style: TextStyle): { value: string; start: number; end: number } {
-  const mark = STYLE_MARK[style]
-  const size = mark.length
-  if (value.slice(start - size, start) === mark && value.slice(end, end + size) === mark) {
-    return { value: value.slice(0, start - size) + value.slice(start, end) + value.slice(end + size), start: start - size, end: end - size }
+function splitLines(parts: StyledPart[]): StyledPart[][] {
+  const lines: StyledPart[][] = [[]]
+  for (const part of parts) {
+    part.value.split('\n').forEach((value, i) => {
+      if (i) lines.push([])
+      if (value) lines[lines.length - 1].push({ ...part, value })
+    })
   }
-  // Espaços nas pontas ficam fora da marca.
-  while (start < end && /\s/.test(value[start])) start++
-  while (end > start && /\s/.test(value[end - 1])) end--
-  return { value: value.slice(0, start) + mark + value.slice(start, end) + mark + value.slice(end), start: start + size, end: end + size }
+  return lines
+}
+
+/** Agrupa os vizinhos que têm a mesma marca (nível 0 é a cor), para não sair `**a****b**`. */
+function wrap(parts: StyledPart[], level: number): string {
+  if (level > MARK_ORDER.length) return parts.map((p) => p.value).join('')
+  const style = MARK_ORDER[level - 1]
+  const key = (p: StyledPart) => (level === 0 ? (p.color ?? '') : p.styles.includes(style) ? style : '')
+  let out = ''
+  for (let i = 0; i < parts.length; ) {
+    let j = i + 1
+    while (j < parts.length && key(parts[j]) === key(parts[i])) j++
+    const inner = wrap(parts.slice(i, j), level + 1)
+    const mark = key(parts[i])
+    // Espaços nas pontas ficam fora da marca, senão ela não vale.
+    const [, before, text, after] = /^(\s*)(.*?)(\s*)$/s.exec(inner)!
+    if (!mark || !text) out += inner
+    else if (level === 0) out += `${before}{${mark}|${text.replace(/[{}]/g, '')}}${after}`
+    else out += `${before}${STYLE_MARK[style]}${text}${STYLE_MARK[style]}${after}`
+    i = j
+  }
+  return out
 }

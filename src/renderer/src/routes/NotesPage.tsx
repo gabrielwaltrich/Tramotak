@@ -9,8 +9,8 @@ import { errorMessage, queryKeys } from '../lib/api'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState } from '../components/EmptyState'
 import { Button } from '../components/Button'
-import { Segmented, TextArea, TextInput } from '../components/Field'
-import { Formatting } from '../components/FormatBar'
+import { Segmented, TextInput } from '../components/Field'
+import { RichEditor } from '../components/RichEditor'
 import { RichText } from '../components/RichText'
 import { useToast } from '../components/Toast'
 import { NoteTrash } from '../components/notes/NoteTrash'
@@ -330,10 +330,9 @@ function NoteRow({ note, checked, onToggle, onMakeCard, context = false }: {
         )}
         {editing ? (
           <div className="space-y-2">
-            <Formatting onChange={setDraft}>
-              <TextArea
+            <RichEditor
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={setDraft}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && draft.trim() && newTime !== null) update.mutate()
                   if (e.key === 'Escape') {
@@ -343,9 +342,9 @@ function NoteRow({ note, checked, onToggle, onMakeCard, context = false }: {
                   }
                 }}
                 autoFocus
-                aria-label="Editar anotação"
-              />
-            </Formatting>
+                label="Editar anotação"
+              className="min-h-24"
+            />
             {note.timestampSec !== null && <NoteTimeField value={time} onChange={setTime} invalid={newTime === null} />}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => (setEditing(false), setDraft(note.body))}>

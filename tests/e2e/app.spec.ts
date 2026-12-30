@@ -456,7 +456,7 @@ test('anotações: todas num lugar só, busca e envio para um caderno com horár
   await app.close()
 })
 
-test('vídeo HEVC: o player detecta, converte sozinho e passa a mostrar a imagem', async () => {
+test('vídeo HEVC e .ts: o player detecta, converte sozinho e passa a mostrar a imagem', async () => {
   // Vídeo HEVC gerado na hora com o FFmpeg embutido
   const { execFileSync } = await import('node:child_process')
   const { mkdirSync } = await import('node:fs')
@@ -464,6 +464,7 @@ test('vídeo HEVC: o player detecta, converte sozinho e passa a mostrar a imagem
   const hevcCourse = join(workdir, 'Curso HEVC')
   mkdirSync(join(hevcCourse, '1. Módulo'), { recursive: true })
   execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=10:duration=4', '-f', 'lavfi', '-i', 'sine=duration=4', '-c:v', 'libx265', '-preset', 'ultrafast', '-x265-params', 'log-level=error', '-c:a', 'aac', join(hevcCourse, '1. Módulo', '1. Aula HEVC.mp4')])
+  execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=10:duration=4', '-f', 'lavfi', '-i', 'sine=duration=4', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-f', 'mpegts', join(hevcCourse, '1. Módulo', '2. Aula TS.ts')])
 
   const { app, page } = await launch()
   const lessonId = await page.evaluate(async (path) => {
@@ -475,6 +476,12 @@ test('vídeo HEVC: o player detecta, converte sozinho e passa a mostrar a imagem
   // Sem a verificação, o Chromium tocaria só o áudio com tela preta, sem erro nenhum
   // Sem clicar em nada: a conversão começa sozinha
   const video = page.locator('video')
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 60_000 }).toBe(320)
+  await expect(page.getByText('Este vídeo não pode ser reproduzido aqui')).toHaveCount(0)
+
+  // Aula em .ts: também converte sozinha para MP4
+  await page.getByRole('link', { name: /Aula TS/ }).click()
+  await expect(page.getByRole('heading', { name: 'Aula TS' })).toBeVisible()
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 60_000 }).toBe(320)
   await expect(page.getByText('Este vídeo não pode ser reproduzido aqui')).toHaveCount(0)
   await app.close()
@@ -927,11 +934,29 @@ test('PDF no leitor do app: busca, grifo, anotação na página, conclusão no f
     await clickMark()
     await page.getByRole('button', { name: 'Anotar', exact: true }).click()
     await page.getByRole('textbox', { name: 'Comentário da anotação' }).fill('primeira ideia')
+    // Negrito aparece na própria caixa, sem os asteriscos, e o que não foi salvo volta ao reabrir
+    const editor = page.getByRole('textbox', { name: 'Comentário da anotação' })
+    await editor.press('ControlOrMeta+a')
+    await editor.press('ControlOrMeta+b')
+    await expect(editor.locator('b')).toHaveText('primeira ideia')
+    await expect(editor).toHaveText('primeira ideia')
+    await editor.press('ControlOrMeta+b')
     await page.getByRole('button', { name: 'Salvar anotação' }).click()
+    // Passar o mouse no grifo já mostra o comentário
+    const hovered = (await page.locator('[data-page="2"] [data-highlight]').first().boundingBox())!
+    await page.mouse.move(hovered.x + 6, hovered.y + hovered.height / 2)
+    await expect(page.getByRole('tooltip')).toHaveText('primeira ideia')
     await clickMark()
     await page.getByRole('button', { name: 'Editar anotação' }).filter({ hasText: 'Editar anotação' }).click()
+    // O que não foi salvo volta ao reabrir (clicar fora não apaga)
+    await page.getByRole('textbox', { name: 'Comentário da anotação' }).fill('rascunho')
+    await page.locator('[data-page="2"]').click({ position: { x: 5, y: 5 } })
+    await clickMark()
+    await page.getByRole('button', { name: 'Editar anotação' }).filter({ hasText: 'Editar anotação' }).click()
+    await expect(page.getByRole('textbox', { name: 'Comentário da anotação' })).toHaveText('rascunho')
+    await page.getByRole('textbox', { name: 'Comentário da anotação' }).fill('primeira ideia')
     const comment = page.getByRole('textbox', { name: 'Comentário da anotação' })
-    await expect(comment).toHaveValue('primeira ideia')
+    await expect(comment).toHaveText('primeira ideia')
     await comment.fill('primeira ideia, ampliada')
     await page.getByRole('button', { name: 'Salvar anotação' }).click()
     const quoted = () => page.evaluate((id) => window.api.notes.list(id).then((l) => l.filter((n) => n.body.startsWith('>')).map((n) => n.body)), lessonId)
@@ -1598,8 +1623,11 @@ test('ler junto: frases do texto do curso com o horário da legenda, clique para
     await second.click()
     await panel.getByRole('button', { name: 'Ditado' }).click()
     await panel.getByRole('textbox', { name: 'Ditado' }).fill('there are people')
-    await panel.getByRole('button', { name: 'Conferir' }).click()
+    // Corrige enquanto se escreve; a palavra que falta fica escondida até pedir
     await expect(panel.getByRole('status')).toContainText('75%')
+    await expect(panel.getByRole('status')).toContainText('3 de 4 palavras')
+    await panel.getByRole('button', { name: /^Revelar palavra/ }).click()
+    await expect(panel.getByRole('button', { name: 'Revelar todas' })).toBeHidden()
     // Treinar só um pedaço da frase: clica na primeira e na última palavra
     await panel.getByRole('button', { name: 'Escolher trecho' }).click()
     const picker = panel.getByRole('group', { name: 'Palavras da frase' })
@@ -1607,7 +1635,6 @@ test('ler junto: frases do texto do curso com o horário da legenda, clique para
     await picker.getByRole('button').nth(1).click()
     await expect(panel.getByText('Treinando 2 de 4 palavras')).toBeVisible()
     await panel.getByRole('textbox', { name: 'Ditado' }).fill('THERE ARE')
-    await panel.getByRole('button', { name: 'Conferir' }).click()
     await expect(panel.getByRole('status')).toContainText('100%')
 
     // Letra colada: substitui o texto transcrito e mantém os horários

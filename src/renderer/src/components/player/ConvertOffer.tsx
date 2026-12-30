@@ -16,8 +16,8 @@ export function ConvertOffer({ lessonId }: { lessonId: number }) {
 
   const convert = () => window.api.media.enqueue('convert', lessonId).catch((e) => toast(errorMessage(e), 'error'))
 
-  // HEVC converte sozinho, sem perguntar. Uma vez por abertura: quem cancelar fica com o botão.
-  const autoStart = canConvert && !job && info.data?.reason.startsWith('Vídeo em HEVC')
+  // HEVC e .ts (MPEG-TS) convertem sozinhos, sem perguntar. Uma vez por abertura: quem cancelar fica com o botão.
+  const autoStart = canConvert && !job && (info.data?.reason.startsWith('Vídeo em HEVC') || info.data?.mpegTs)
   const started = useRef(false)
   useEffect(() => {
     if (!autoStart || started.current) return

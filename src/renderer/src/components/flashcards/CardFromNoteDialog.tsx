@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { plainText } from '@shared/textStyle'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Note } from '@shared/course'
 import { formatClock } from '@shared/format'
@@ -25,7 +26,7 @@ export function CardFromNoteDialog({ note, lessonId, course, onClose }: {
 }
 
 function CardForm({ note, lessonId, course, onClose }: { note: Note; lessonId: number; course: { id: number; title: string }; onClose: () => void }) {
-  const [front, setFront] = useState(note.body)
+  const [front, setFront] = useState(() => plainText(note.body))
   const [back, setBack] = useState('')
   const [deckChoice, setDeckChoice] = useState<string | null>(null)
   const queryClient = useQueryClient()

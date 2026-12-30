@@ -4,7 +4,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Highlighter, Loader2, MoveHorizontal, NotebookPen, Search, Trash2, ZoomIn, ZoomOut, BookA, Palette } from 'lucide-react'
 import { bareWord, sentenceAround } from '@shared/readAlong'
 import { MineWordForm } from '../player/MineWordForm'
-import { Formatting } from '../FormatBar'
+import { RichEditor } from '../RichEditor'
 import { RichText } from '../RichText'
 import { HIGHLIGHT_COLORS, mergeRects, noteComment, quoteBlock, type HighlightColor, type PdfHighlight, type PdfRect, type PdfRef } from '@shared/pdf'
 import { errorMessage, queryKeys } from '../../lib/api'
@@ -83,6 +83,8 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
   const [hits, setHits] = useState<number[] | null>(null)
   const [popover, setPopover] = useState<Popover | null>(null)
   const [noteText, setNoteText] = useState('')
+  /** Comentário do grifo sob o mouse. */
+  const [hover, setHover] = useState<{ comment: string; x: number; y: number } | null>(null)
   const [custom, setCustom] = useState(false)
   const [deleting, setDeleting] = useState(false)
   /** Grifo com anotação esperando a escolha: apagar só ele ou os dois. */
@@ -266,9 +268,27 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
     return () => observer.disconnect()
   }, [popover])
 
+  const highlightAt = (pageNode: HTMLElement, e: React.MouseEvent) => {
+    const box = pageNode.getBoundingClientRect()
+    const fx = (e.clientX - box.left) / box.width
+    const fy = (e.clientY - box.top) / box.height
+    return (byPage.get(Number(pageNode.dataset.page)) ?? []).find((h) => h.rects.some((r) => fx >= r.x && fx <= r.x + r.w && fy >= r.y && fy <= r.y + r.h))
+  }
+
+  const onMouseMove = (e: React.MouseEvent) => {
+    const pageNode = (e.target as HTMLElement).closest<HTMLElement>('[data-page]')
+    const hit = !popover && !e.buttons && pageNode ? highlightAt(pageNode, e) : undefined
+    const comment = hit ? notesOn(hit.page, hit.text).map((n) => n.comment).filter(Boolean).join('\n\n') : ''
+    if (!comment) return setHover(null)
+    // Parado no mesmo grifo, a caixa não anda junto com o mouse.
+    setHover((current) => (current?.comment === comment ? current : { comment, ...position(e.clientX, e.clientY) }))
+  }
+
   const onMouseUp = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest('[data-popover]')) return
     const selection = window.getSelection()
+    // Selecionar dentro da caixa e soltar o mouse fora dela não fecha nada.
+    if (selection?.anchorNode?.parentElement?.closest('[data-popover]') && !selection.isCollapsed) return
     if (selection && !selection.isCollapsed && selection.rangeCount) {
       const range = selection.getRangeAt(0)
       const pageNode = (range.startContainer.parentElement ?? null)?.closest<HTMLElement>('[data-page]')
@@ -283,11 +303,9 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
     // Clique sem seleção: em cima de um grifo, abre as opções dele.
     const pageNode = (e.target as HTMLElement).closest<HTMLElement>('[data-page]')
     if (!pageNode) return setPopover(null)
-    const box = pageNode.getBoundingClientRect()
-    const fx = (e.clientX - box.left) / box.width
-    const fy = (e.clientY - box.top) / box.height
     setRemoving(null)
-    const hit = (byPage.get(Number(pageNode.dataset.page)) ?? []).find((h) => h.rects.some((r) => fx >= r.x && fx <= r.x + r.w && fy >= r.y && fy <= r.y + r.h))
+    setHover(null)
+    const hit = highlightAt(pageNode, e)
     setPopover(hit ? { kind: 'highlight', highlight: hit, ...position(e.clientX, e.clientY) } : null)
   }
 
@@ -303,14 +321,26 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
     }
   }
 
+  // O que foi escrito e não salvo volta ao reabrir a caixa: um clique fora não apaga nada.
+  const draftKey = (page: number, quote: string) => `pdfDraft:${pdfRef.lessonId}:${pdfRef.assetPath}:${page}:${quote}`
+  const writeNote = (value: string) => {
+    setNoteText(value)
+    if (popover?.kind === 'note') sessionStorage.setItem(draftKey(popover.page, popover.quote), value)
+  }
+  const dropDraft = () => {
+    if (popover?.kind === 'note') sessionStorage.removeItem(draftKey(popover.page, popover.quote))
+  }
+
   /** Abre a caixa de anotação; se o trecho já tem uma, abre para editar (não cria outra igual). */
   const openNote = (page: number, quote: string, highlight: { rects: PdfRect[] } | null, x: number, y: number) => {
-    setNoteText(notesOn(page, quote).map((n) => n.comment).filter(Boolean).join('\n\n'))
+    const saved = notesOn(page, quote).map((n) => n.comment).filter(Boolean).join('\n\n')
+    setNoteText(sessionStorage.getItem(draftKey(page, quote)) ?? saved)
     setDeleting(false)
     setPopover({ kind: 'note', page, quote, highlight, x, y })
   }
 
   const closeNote = async (message: string) => {
+    dropDraft()
     window.getSelection()?.removeAllRanges()
     setPopover(null)
     setNoteText('')
@@ -368,7 +398,7 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    const typing = ['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)
+    const typing = ['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName) || (e.target as HTMLElement).isContentEditable
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
       e.preventDefault()
       document.getElementById(`pdf-search-${pdfRef.lessonId}`)?.focus()
@@ -470,6 +500,8 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
         }}
         onScroll={onScroll}
         onMouseUp={onMouseUp}
+        onMouseMove={onMouseMove}
+        onMouseLeave={() => setHover(null)}
         onWheel={(e) => {
           if (!e.ctrlKey) return
           e.preventDefault()
@@ -496,6 +528,16 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
                 selectedHighlight={popover?.kind === 'highlight' ? popover.highlight.id : null}
               />
             ))}
+          </div>
+        )}
+
+        {hover && !popover && (
+          <div
+            role="tooltip"
+            className="pointer-events-none absolute z-10 max-h-48 max-w-80 overflow-hidden rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm break-words text-text shadow-xl"
+            style={{ left: hover.x, top: hover.y + 16 }}
+          >
+            <RichText styled text={hover.comment} />
           </div>
         )}
 
@@ -637,27 +679,24 @@ export function PdfReader({ url, pdfRef, initialPage = 1, onPageChange, onReachE
               <div className="w-96 space-y-2 p-1">
                 <p className="text-xs text-muted">Anotação na página {popover.page}</p>
                 {popover.quote && <blockquote className="max-h-24 overflow-y-auto border-l-2 border-accent pl-2 text-xs text-muted">{popover.quote}</blockquote>}
-                <Formatting onChange={setNoteText}>
-                  <textarea
-                    autoFocus
-                    value={noteText}
-                    onChange={(e) => setNoteText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void saveNote()
-                    }}
-                    rows={5}
-                    placeholder="Seu comentário (opcional)"
-                    aria-label="Comentário da anotação"
-                    className="w-full resize-y rounded-md border border-border bg-bg px-2 py-1.5 text-sm"
-                  />
-                </Formatting>
+                <RichEditor
+                  autoFocus
+                  value={noteText}
+                  onChange={writeNote}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void saveNote()
+                  }}
+                  placeholder="Seu comentário (opcional)"
+                  label="Comentário da anotação"
+                  className="h-28 bg-bg text-sm"
+                />
                 <div className="flex justify-end gap-2">
                   {notesOn(popover.page, popover.quote).length > 0 && (
                     <button type="button" onClick={() => (deleting ? void deleteNotes() : setDeleting(true))} className="mr-auto rounded-md px-2 py-1 text-red-400 hover:bg-red-500/10">
                       {deleting ? 'Confirmar exclusão' : 'Excluir anotação'}
                     </button>
                   )}
-                  <button type="button" onClick={() => setPopover(null)} className="rounded-md px-3 py-1 text-muted hover:text-text">
+                  <button type="button" onClick={() => (dropDraft(), setPopover(null))} className="rounded-md px-3 py-1 text-muted hover:text-text">
                     Cancelar
                   </button>
                   <button type="button" onClick={() => void saveNote()} className="rounded-md bg-accent px-3 py-1 font-medium text-on-accent hover:brightness-110">
